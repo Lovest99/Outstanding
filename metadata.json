@@ -1,0 +1,6 @@
+{
+  "name": "Outstanding",
+  "description": "Client document collection workspace and public upload portal for advisory and accounting firms.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

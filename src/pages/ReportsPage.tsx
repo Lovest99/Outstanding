@@ -1,0 +1,338 @@
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Download } from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import type { ReportsData } from '@/packages/core/schemas/outstanding';
+import { outstandingApi } from '@/packages/core/api-client/outstanding';
+import {
+  Button,
+  EmptyState,
+  ProgressBar,
+  Skeleton,
+  StatCard,
+  StatCardSkeleton,
+  TableRowSkeleton,
+  useToast,
+} from '@/packages/ui';
+
+export function ReportsPage() {
+  const { pushToast } = useToast();
+  const [data, setData] = useState<ReportsData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    outstandingApi
+      .getReports()
+      .then((report) => {
+        if (active) setData(report);
+      })
+      .catch((err) => {
+        if (active) setError(err instanceof Error ? err.message : 'Unable to load reports.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const triggerExport = (format: 'csv' | 'json') => {
+    const url = outstandingApi.getExportUrl(format);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `outstanding-org-report.${format}`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    pushToast({
+      tone: 'success',
+      title: `Exporting ${format.toUpperCase()} report`,
+      description: 'Your download will begin momentarily.',
+    });
+  };
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center justify-between gap-4">
+          <div className="space-y-2">
+            <Skeleton className="h-7 w-36" />
+            <Skeleton className="h-4 w-72" />
+          </div>
+          <div className="flex gap-2">
+            <Skeleton className="h-10 w-28" />
+            <Skeleton className="h-10 w-28" />
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <StatCardSkeleton />
+          <StatCardSkeleton />
+          <StatCardSkeleton />
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-6">
+          <Skeleton className="h-5 w-60 mb-4" />
+          <Skeleton className="h-64 w-full" />
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+          <TableRowSkeleton columns={5} />
+          <TableRowSkeleton columns={5} />
+          <TableRowSkeleton columns={5} />
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <EmptyState
+        title="Could not load reports"
+        description={error ?? 'Try refreshing the page to load turnaround metrics.'}
+        ctaLabel="Reload page"
+        onCtaClick={() => window.location.reload()}
+      />
+    );
+  }
+
+  const rows = data.clients_by_outstanding;
+  const avgTurnaround =
+    rows.length > 0
+      ? (
+          rows.reduce((sum, r) => sum + r.avg_days_to_complete, 0) / rows.length
+        ).toFixed(1)
+      : '0.0';
+  const totalOutstanding = rows.reduce((sum, r) => sum + r.outstanding_count, 0);
+  const totalOverdue = rows.reduce((sum, r) => sum + r.overdue_count, 0);
+  const avgCompletion =
+    rows.length > 0
+      ? Math.round(rows.reduce((sum, r) => sum + r.completion_rate, 0) / rows.length)
+      : 0;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Reports</h1>
+          <p className="mt-1 text-base sm:text-sm text-slate-600">
+            Turnaround speed and outstanding workload broken down by client.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button variant="secondary" onClick={() => triggerExport('json')}>
+            <Download className="h-4 w-4" aria-hidden="true" />
+            Export JSON
+          </Button>
+          <Button variant="primary" onClick={() => triggerExport('csv')}>
+            <Download className="h-4 w-4" aria-hidden="true" />
+            Export CSV
+          </Button>
+        </div>
+      </div>
+
+      {data.avg_days_by_client.length === 0 ? (
+        <EmptyState
+          title="No reporting data yet"
+          description="Once clients receive and complete document requests, turnaround times will appear here."
+        />
+      ) : (
+        <>
+          {/* Executive KPI Summary Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <StatCard
+              label="Avg turnaround"
+              value={`${avgTurnaround}d`}
+              detail="Mean days from request to approved review"
+            />
+            <StatCard
+              label="Total outstanding"
+              value={totalOutstanding}
+              trend={totalOverdue > 0 ? `${totalOverdue} overdue` : 'None overdue'}
+              trendTone={totalOverdue > 0 ? 'negative' : 'positive'}
+              detail="Across all active client engagements"
+            />
+            <StatCard
+              label="Avg completion rate"
+              value={`${avgCompletion}%`}
+              detail="Mean checklist completion across active clients"
+            />
+          </div>
+
+          {/* Bar Chart: Avg days to complete per client */}
+          <section className="rounded-xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div className="mb-5">
+              <h2 className="text-base font-semibold text-slate-900">
+                Average days to complete per client
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Measured from request creation to completed review
+              </p>
+            </div>
+
+            <div className="h-72 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={data.avg_days_by_client}
+                  margin={{ top: 8, right: 12, left: -12, bottom: 8 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis
+                    dataKey="client_name"
+                    tick={{ fill: '#475569', fontSize: 12 }}
+                    axisLine={{ stroke: '#CBD5E1' }}
+                    tickLine={false}
+                    tickFormatter={(val: string) =>
+                      val.length > 14 ? `${val.slice(0, 13)}…` : val
+                    }
+                  />
+                  <YAxis
+                    tick={{ fill: '#475569', fontSize: 12 }}
+                    axisLine={false}
+                    tickLine={false}
+                    unit="d"
+                  />
+                  <Tooltip
+                    cursor={{ fill: '#F1F5F9' }}
+                    contentStyle={{
+                      backgroundColor: '#FFFFFF',
+                      border: '1px solid #E2E8F0',
+                      borderRadius: '0.75rem',
+                      boxShadow: '0 4px 12px rgba(15, 23, 42, 0.08)',
+                      fontSize: '12px',
+                    }}
+                    formatter={(value) => [`${value ?? 0} days`, 'Avg turnaround']}
+                  />
+                  <Bar
+                    dataKey="avg_days_to_complete"
+                    fill="#1E3A5F"
+                    radius={[6, 6, 0, 0]}
+                    maxBarSize={54}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
+
+          {/* Desktop Table: Clients by outstanding count */}
+          <section className="hidden md:block rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
+            <div className="border-b border-slate-200/90 px-5 py-4">
+              <h2 className="text-base font-semibold text-slate-900">
+                Clients by outstanding count
+              </h2>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-600">
+                    <th className="px-5 py-3">Client</th>
+                    <th className="px-5 py-3 text-right">Active engagements</th>
+                    <th className="px-5 py-3 text-right">Outstanding</th>
+                    <th className="px-5 py-3 text-right">Overdue</th>
+                    <th className="px-5 py-3 text-right">Avg days</th>
+                    <th className="px-5 py-3 w-44">Completion</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm">
+                  {rows.map((row) => (
+                    <tr key={row.client_id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="px-5 py-3.5">
+                        <Link
+                          to={`/app/clients/${row.client_id}`}
+                          className="font-medium text-slate-900 hover:text-[#1E3A5F] hover:underline"
+                        >
+                          {row.client_name}
+                        </Link>
+                      </td>
+                      <td className="px-5 py-3.5 text-right font-mono tabular-nums text-slate-700">
+                        {row.active_engagements}
+                      </td>
+                      <td className="px-5 py-3.5 text-right font-mono tabular-nums font-semibold text-slate-900">
+                        {row.outstanding_count}
+                      </td>
+                      <td className="px-5 py-3.5 text-right font-mono tabular-nums">
+                        <span
+                          className={
+                            row.overdue_count > 0 ? 'font-medium text-red-700' : 'text-slate-400'
+                          }
+                        >
+                          {row.overdue_count}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3.5 text-right font-mono tabular-nums text-slate-700">
+                        {row.avg_days_to_complete}d
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-2.5">
+                          <ProgressBar
+                            completed={row.completion_rate}
+                            total={100}
+                            showLabel={false}
+                            className="flex-1"
+                          />
+                          <span className="font-mono tabular-nums text-xs text-slate-600 w-9 text-right">
+                            {row.completion_rate}%
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          {/* Mobile Stacked Client Cards (375px optimized) */}
+          <section className="md:hidden space-y-3">
+            <h2 className="text-base font-semibold text-slate-900 px-0.5">
+              Clients by outstanding count
+            </h2>
+            {rows.map((row) => (
+              <Link
+                key={row.client_id}
+                to={`/app/clients/${row.client_id}`}
+                className="block rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-base font-semibold text-slate-900">{row.client_name}</p>
+                  <span className="text-xs font-mono tabular-nums font-semibold text-slate-800 shrink-0">
+                    {row.outstanding_count} open
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono tabular-nums text-slate-600">
+                  <span>{row.active_engagements} active</span>
+                  <span aria-hidden="true" className="text-slate-300">·</span>
+                  <span className={row.overdue_count > 0 ? 'text-red-700 font-medium' : ''}>
+                    {row.overdue_count} overdue
+                  </span>
+                  <span aria-hidden="true" className="text-slate-300">·</span>
+                  <span>{row.avg_days_to_complete}d avg</span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <ProgressBar
+                    completed={row.completion_rate}
+                    total={100}
+                    showLabel={false}
+                    className="flex-1"
+                  />
+                  <span className="font-mono tabular-nums text-xs text-slate-600">
+                    {row.completion_rate}%
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
