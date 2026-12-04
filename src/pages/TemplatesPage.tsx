@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, ArrowRight } from 'lucide-react';
+import { Plus, ArrowRight, Search } from 'lucide-react';
 import type { Template } from '@/packages/core/schemas/outstanding';
 import { outstandingApi } from '@/packages/core/api-client/outstanding';
 import { formatAbsoluteDate } from '@/packages/core/utils/date';
@@ -10,6 +10,7 @@ import {
   EmptyState,
   Input,
   Modal,
+  Select,
   Textarea,
   useToast,
 } from '@/packages/ui';
@@ -19,6 +20,8 @@ export function TemplatesPage() {
   const { pushToast } = useToast();
   const [templates, setTemplates] = useState<Template[]>([]);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState('all');
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState('');
   const [type, setType] = useState('Tax Preparation');
@@ -79,11 +82,34 @@ export function TemplatesPage() {
     }
   };
 
+  const templateTypes = useMemo(() => {
+    const unique = Array.from(new Set(templates.map((t) => t.type).filter(Boolean))).sort();
+    return unique;
+  }, [templates]);
+
+  const filteredTemplates = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return templates.filter((tpl) => {
+      if (typeFilter !== 'all' && tpl.type !== typeFilter) return false;
+      if (!q) return true;
+      return (
+        tpl.name.toLowerCase().includes(q) ||
+        tpl.type.toLowerCase().includes(q) ||
+        tpl.description.toLowerCase().includes(q) ||
+        tpl.items.some((it) => it.label.toLowerCase().includes(q))
+      );
+    });
+  }, [templates, search, typeFilter]);
+
+  const hasFilters = search.trim().length > 0 || typeFilter !== 'all';
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Templates</h1>
+          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-slate-900">
+            Templates
+          </h1>
           <p className="mt-1 text-base sm:text-sm text-slate-600">
             Reusable document checklists you can apply to new engagements in one click.
           </p>
@@ -93,6 +119,31 @@ export function TemplatesPage() {
           New template
         </Button>
       </div>
+
+      {!loading && templates.length > 0 && (
+        <div className="surface-card p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+          <div className="sm:col-span-8">
+            <Input
+              aria-label="Search templates"
+              placeholder="Search templates or checklist items…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              leadingIcon={<Search className="h-4 w-4" />}
+            />
+          </div>
+          <div className="sm:col-span-4">
+            <Select
+              aria-label="Filter templates by type"
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+              options={[
+                { value: 'all', label: 'All engagement types' },
+                ...templateTypes.map((t) => ({ value: t, label: t })),
+              ]}
+            />
+          </div>
+        </div>
+      )}
 
       {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -107,20 +158,41 @@ export function TemplatesPage() {
           ctaLabel="New template"
           onCtaClick={() => setCreateOpen(true)}
         />
+      ) : filteredTemplates.length === 0 ? (
+        <EmptyState
+          title="No matching templates"
+          description="Try a different search keyword or reset the engagement type filter."
+          ctaLabel={hasFilters ? 'Reset filters' : undefined}
+          onCtaClick={
+            hasFilters
+              ? () => {
+                  setSearch('');
+                  setTypeFilter('all');
+                }
+              : undefined
+          }
+        />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {templates.map((tpl) => {
+          {filteredTemplates.map((tpl) => {
             const previewItems = tpl.items.slice(0, 3);
             const moreCount = Math.max(0, tpl.items.length - previewItems.length);
+            const requiredCount = tpl.items.filter((i) => i.required).length;
+            const optionalCount = Math.max(0, tpl.items.length - requiredCount);
             return (
               <Link
                 key={tpl.id}
                 to={`/app/templates/${tpl.id}`}
-                className="group flex flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-slate-300 hover:shadow-[0_4px_12px_rgba(15,23,42,0.05)] transition-[border-color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+                className="group surface-card-interactive flex flex-col justify-between p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
               >
                 <div>
-                  <p className="text-xs font-medium text-slate-500">{tpl.type}</p>
-                  <h2 className="mt-1 text-base font-semibold text-slate-900 group-hover:text-[#1E3A5F] transition-colors">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-medium text-slate-500 truncate">{tpl.type}</p>
+                    <span className="font-mono tabular-nums text-[11px] text-slate-400 shrink-0">
+                      {requiredCount} req{optionalCount > 0 ? ` · ${optionalCount} opt` : ''}
+                    </span>
+                  </div>
+                  <h2 className="mt-1.5 text-base font-semibold text-slate-900 group-hover:text-[#1E3A5F] transition-colors">
                     {tpl.name}
                   </h2>
                   {tpl.description && (

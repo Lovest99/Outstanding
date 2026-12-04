@@ -97,7 +97,7 @@ export function ClientDetailPage() {
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+              <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-slate-900">
                 {client.name}
               </h1>
               <StatusPill status={client.status} kind="client" />
@@ -114,6 +114,12 @@ export function ClientDetailPage() {
                   <span className="font-mono">{client.phone}</span>
                 </>
               )}
+              {client.reminders_paused && (
+                <>
+                  <span aria-hidden="true"> · </span>
+                  <span className="text-slate-500">Reminders paused</span>
+                </>
+              )}
             </p>
           </div>
 
@@ -121,7 +127,7 @@ export function ClientDetailPage() {
             {client.primary_upload_token && (
               <Link
                 to={`/p/${client.primary_upload_token}`}
-                className="inline-flex min-h-[44px] sm:min-h-[38px] items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+                className="inline-flex min-h-[44px] sm:min-h-[38px] items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:bg-slate-50 hover:text-slate-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
               >
                 <ExternalLink className="h-4 w-4" aria-hidden="true" />
                 Portal
@@ -140,7 +146,7 @@ export function ClientDetailPage() {
       </div>
 
       {/* Compact Client Summary Strip */}
-      <div className="grid grid-cols-3 divide-x divide-slate-200 rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+      <div className="surface-card grid grid-cols-3 divide-x divide-slate-200/85 rounded-xl">
         <div className="px-4 sm:px-5 py-3.5">
           <p className="text-xs text-slate-500">Engagements</p>
           <p className="mt-1 text-xl font-semibold font-mono tabular-nums text-slate-900">
@@ -183,13 +189,21 @@ export function ClientDetailPage() {
                 <Link
                   key={eng.id}
                   to={`/app/engagements/${eng.id}`}
-                  className="block rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-slate-300 hover:shadow-[0_3px_10px_rgba(15,23,42,0.05)] transition-[border-color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+                  className="surface-card-interactive block rounded-xl p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <h3 className="text-base font-semibold text-slate-900">{eng.name}</h3>
                       <p className="mt-0.5 text-sm text-slate-500">
                         {eng.type} · {eng.period}
+                        {eng.last_used_at && (
+                          <>
+                            <span aria-hidden="true"> · </span>
+                            <span className="font-mono text-xs text-slate-400">
+                              Portal visited {formatTimeAgo(eng.last_used_at)}
+                            </span>
+                          </>
+                        )}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -209,8 +223,8 @@ export function ClientDetailPage() {
         </section>
 
         {/* Activity Timeline */}
-        <section className="lg:col-span-5 rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
-          <div className="border-b border-slate-200/90 px-5 py-4">
+        <section className="lg:col-span-5 surface-card rounded-xl overflow-hidden">
+          <div className="border-b border-slate-200/85 px-5 py-4">
             <h2 className="text-base font-semibold text-slate-900">Activity timeline</h2>
           </div>
           {activity.length === 0 ? (
@@ -218,16 +232,22 @@ export function ClientDetailPage() {
               No client activity recorded yet.
             </div>
           ) : (
-            <ol className="divide-y divide-slate-100">
-              {activity.map((evt) => (
-                <li key={evt.id} className="px-5 py-3.5">
-                  <p className="text-sm text-slate-800 leading-snug">{evt.humanized}</p>
-                  <p className="mt-1 text-xs font-mono tabular-nums text-slate-500">
-                    {formatTimeAgo(evt.created_at)}
-                  </p>
-                </li>
-              ))}
-            </ol>
+            <div className="px-5 py-4">
+              <ol className="relative space-y-4 pl-5 before:absolute before:left-[5px] before:top-2 before:bottom-2 before:w-px before:bg-slate-200">
+                {activity.map((evt) => (
+                  <li key={evt.id} className="relative">
+                    <span
+                      aria-hidden="true"
+                      className="absolute -left-[19px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-slate-300 ring-1 ring-slate-200"
+                    />
+                    <p className="text-sm text-slate-800 leading-snug">{evt.humanized}</p>
+                    <p className="mt-1 text-xs font-mono tabular-nums text-slate-500">
+                      {formatTimeAgo(evt.created_at)}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </div>
           )}
         </section>
       </div>

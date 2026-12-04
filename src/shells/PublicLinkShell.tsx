@@ -18,8 +18,15 @@ export function PublicLinkShell({
   children,
 }: PublicLinkShellProps) {
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
-      {/* Subtle org brand color top accent */}
+    <div className="min-h-screen bg-[#F7F8FA] text-slate-900 flex flex-col">
+      <a
+        href="#portal-main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-[#1E3A5F] focus:px-4 focus:py-2.5 focus:text-sm focus:font-medium focus:text-white focus:shadow-lg"
+      >
+        Skip to document checklist
+      </a>
+
+      {/* Org brand color top accent rule */}
       <div
         className="h-1.5 w-full"
         style={{ backgroundColor: brandColor || '#1E3A5F' }}
@@ -39,18 +46,22 @@ export function PublicLinkShell({
               {orgName}
             </span>
           </div>
-          <span className="inline-flex items-center gap-1 text-xs text-slate-500 whitespace-nowrap shrink-0">
+          <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 whitespace-nowrap shrink-0">
             <Lock className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
             Private portal
           </span>
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-[560px] mx-auto px-4 pb-12">
+      <main
+        id="portal-main-content"
+        tabIndex={-1}
+        className="flex-1 w-full max-w-[560px] mx-auto px-4 pb-12 outline-none animate-page-in"
+      >
         {children}
       </main>
 
-      <footer className="w-full max-w-[560px] mx-auto px-4 py-8 border-t border-slate-200/90 text-center space-y-1.5">
+      <footer className="w-full max-w-[560px] mx-auto px-4 py-8 border-t border-slate-200/80 text-center space-y-1.5">
         <p className="text-sm text-slate-600">
           Questions?{' '}
           <a

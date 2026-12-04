@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, Plus, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { Bell, Plus, ArrowRight, CheckCircle2, Eye } from 'lucide-react';
 import type { DashboardSummary, RequestItem, TeamMember } from '@/packages/core/schemas/outstanding';
 import { outstandingApi } from '@/packages/core/api-client/outstanding';
 import { formatAbsoluteDate, formatRelativeDue, formatTimeAgo } from '@/packages/core/utils/date';
@@ -14,11 +14,13 @@ import {
   TableRowSkeleton,
   useToast,
 } from '@/packages/ui';
+import { useOrg } from '@/src/context/OrgContext';
 import { ItemDetailDrawer } from '@/src/components/ItemDetailDrawer';
 import { NewEngagementModal } from '@/src/components/NewEngagementModal';
 
 export function DashboardPage() {
   const { pushToast } = useToast();
+  const { org } = useOrg();
   const [data, setData] = useState<DashboardSummary | null>(null);
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
@@ -71,13 +73,20 @@ export function DashboardPage() {
     }
   };
 
+  const todayFormatted = new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  }).format(new Date());
+
   if (loading) {
     return (
       <div className="space-y-8">
         <div className="flex items-center justify-between gap-4">
           <div className="space-y-2">
-            <Skeleton className="h-7 w-40" />
-            <Skeleton className="h-4 w-64" />
+            <Skeleton className="h-4 w-48" />
+            <Skeleton className="h-8 w-56" />
+            <Skeleton className="h-4 w-72" />
           </div>
           <Skeleton className="h-10 w-36" />
         </div>
@@ -124,18 +133,44 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      {/* Editorial Practice Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-1">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Dashboard</h1>
-          <p className="mt-1 text-base sm:text-sm text-slate-600">
-            Track overdue client requests and recent document uploads across your practice.
+          <p className="text-xs font-medium text-slate-500">
+            {org?.name ?? 'Alder & Reid Advisory'} · {todayFormatted}
+          </p>
+          <h1 className="mt-1 text-2xl sm:text-[28px] font-semibold tracking-tight text-slate-900">
+            Practice overview
+          </h1>
+          <p className="mt-1.5 text-base sm:text-sm text-slate-600 max-w-xl leading-relaxed">
+            {data.needs_attention.length > 0 ? (
+              <>
+                <span className="font-semibold text-slate-900 font-mono tabular-nums">
+                  {data.needs_attention.length}
+                </span>{' '}
+                {data.needs_attention.length === 1 ? 'item is' : 'items are'} overdue past 3 days across{' '}
+                <span className="font-semibold text-slate-900 font-mono tabular-nums">
+                  {data.stats.clients_needing_attention}
+                </span>{' '}
+                {data.stats.clients_needing_attention === 1 ? 'client' : 'clients'}.
+              </>
+            ) : (
+              'Every active client checklist is on track with zero overdue deliverables past 3 days.'
+            )}
           </p>
         </div>
-        <Button variant="primary" onClick={() => setNewEngagementOpen(true)}>
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          New engagement
-        </Button>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <Link
+            to="/app/requests?status=uploaded"
+            className="inline-flex min-h-[44px] sm:min-h-[38px] items-center justify-center gap-2 rounded-lg border border-slate-200/90 bg-white px-4 py-2 text-base sm:text-sm font-medium text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:bg-slate-50 hover:border-slate-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+          >
+            Review uploads
+          </Link>
+          <Button variant="primary" onClick={() => setNewEngagementOpen(true)}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            New engagement
+          </Button>
+        </div>
       </div>
 
       {!data.has_engagements ? (
@@ -199,8 +234,8 @@ export function DashboardPage() {
           {/* Needs Attention + Recent Activity */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Needs attention (>3d overdue sorted by due_at asc) */}
-            <section className="lg:col-span-7 rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
-              <div className="flex items-center justify-between gap-4 border-b border-slate-200/90 px-5 py-4">
+            <section className="lg:col-span-7 surface-card rounded-xl overflow-hidden">
+              <div className="flex items-center justify-between gap-4 border-b border-slate-200/85 px-5 py-4">
                 <div>
                   <h2 className="text-base font-semibold text-slate-900">Needs attention</h2>
                   <p className="text-xs text-slate-500 mt-0.5">
@@ -232,14 +267,14 @@ export function DashboardPage() {
                     return (
                       <li
                         key={item.id}
-                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4 hover:bg-slate-50/75 transition-colors"
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 px-5 py-4 hover:bg-slate-50/75 transition-colors"
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <Button
                               variant="ghost"
                               onClick={() => setDrawerItemId(item.id)}
-                              className="px-0 py-0 min-h-0 h-auto text-left whitespace-normal font-medium text-base sm:text-sm text-slate-900 hover:bg-transparent hover:text-[#1E3A5F]"
+                              className="px-0 py-0 min-h-0 h-auto text-left whitespace-normal font-semibold text-base sm:text-sm text-slate-900 hover:bg-transparent hover:text-[#1E3A5F]"
                             >
                               {item.label}
                             </Button>
@@ -260,18 +295,25 @@ export function DashboardPage() {
                               {item.engagement_name}
                             </Link>
                           </p>
-                          <p className="mt-1 text-xs font-mono tabular-nums text-red-700">
+                          <p className="mt-1.5 text-xs font-mono tabular-nums text-red-700 font-medium">
                             {due.label} · Due {formatAbsoluteDate(item.due_at)}
                           </p>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setDrawerItemId(item.id)}
+                          >
+                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                            Inspect
+                          </Button>
                           <Button
                             variant="secondary"
                             size="sm"
                             disabled={wasReminded}
                             onClick={() => void handleQuickRemind(item)}
-                            className="w-full sm:w-auto"
                           >
                             <Bell className="h-3.5 w-3.5" aria-hidden="true" />
                             {wasReminded ? 'Reminded' : 'Remind'}
@@ -284,9 +326,9 @@ export function DashboardPage() {
               )}
             </section>
 
-            {/* Recent activity (last 10 audit_log entries) */}
-            <section className="lg:col-span-5 rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
-              <div className="border-b border-slate-200/90 px-5 py-4">
+            {/* Recent activity (last 10 audit_log entries as vertical timeline) */}
+            <section className="lg:col-span-5 surface-card rounded-xl overflow-hidden">
+              <div className="border-b border-slate-200/85 px-5 py-4">
                 <h2 className="text-base font-semibold text-slate-900">Recent activity</h2>
                 <p className="text-xs text-slate-500 mt-0.5">Last 10 workspace updates</p>
               </div>
@@ -296,18 +338,24 @@ export function DashboardPage() {
                   No activity recorded yet.
                 </div>
               ) : (
-                <ol className="divide-y divide-slate-100">
-                  {data.recent_activity.map((entry) => (
-                    <li key={entry.id} className="px-5 py-3.5 hover:bg-slate-50/50 transition-colors">
-                      <p className="text-sm text-slate-800 leading-snug">
-                        {entry.humanized}
-                      </p>
-                      <p className="mt-1 text-xs font-mono tabular-nums text-slate-500">
-                        {formatTimeAgo(entry.created_at)}
-                      </p>
-                    </li>
-                  ))}
-                </ol>
+                <div className="px-5 py-4">
+                  <ol className="relative space-y-4 pl-5 before:absolute before:left-[5px] before:top-2 before:bottom-2 before:w-px before:bg-slate-200">
+                    {data.recent_activity.map((entry) => (
+                      <li key={entry.id} className="relative">
+                        <span
+                          aria-hidden="true"
+                          className="absolute -left-[19px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-slate-300 ring-1 ring-slate-200"
+                        />
+                        <p className="text-sm text-slate-800 leading-snug">
+                          {entry.humanized}
+                        </p>
+                        <p className="mt-1 text-xs font-mono tabular-nums text-slate-500">
+                          {formatTimeAgo(entry.created_at)}
+                        </p>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
               )}
             </section>
           </div>

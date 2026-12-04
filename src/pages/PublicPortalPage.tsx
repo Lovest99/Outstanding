@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ChevronDown, ChevronRight, FileCheck2, AlertCircle, Clock, CheckCircle2 } from 'lucide-react';
 import type { PublicPortalPayload, RequestItem } from '@/packages/core/schemas/outstanding';
 import { outstandingApi } from '@/packages/core/api-client/outstanding';
@@ -19,6 +20,7 @@ import { PublicLinkShell } from '@/src/shells/PublicLinkShell';
 export function PublicPortalPage() {
   const { token = '' } = useParams<{ token: string }>();
   const { pushToast } = useToast();
+  const prefersReducedMotion = useReducedMotion();
 
   const [portal, setPortal] = useState<PublicPortalPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -204,8 +206,8 @@ export function PublicPortalPage() {
         brandColor={portal.org.brand_color}
         logoUrl={portal.org.logo_url}
       >
-        <div className="mt-4 rounded-xl border border-slate-200/90 bg-white p-6 sm:p-7 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-5">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+        <div className="mt-4 surface-card p-6 sm:p-7 space-y-5">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200/80 bg-slate-50 text-slate-700">
             <Clock className="h-5 w-5" aria-hidden="true" />
           </div>
 
@@ -270,7 +272,7 @@ export function PublicPortalPage() {
     >
       <div className="space-y-7">
         {/* Heading + Progress Card */}
-        <div className="rounded-xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-4">
+        <div className="surface-card p-5 sm:p-6 space-y-4">
           <div>
             <p className="text-xs font-medium text-slate-500">
               {portal.engagement.type} · {portal.engagement.period}
@@ -286,18 +288,46 @@ export function PublicPortalPage() {
             brandColor={portal.org.brand_color}
           />
 
-          <p className="text-sm text-slate-600">
-            {actionRequiredCount > 0 ? (
-              <>
-                <span className="font-semibold text-slate-900 font-mono tabular-nums">
-                  {actionRequiredCount}
-                </span>{' '}
-                {actionRequiredCount === 1 ? 'document needs' : 'documents need'} your upload below.
-              </>
-            ) : (
-              'Everything requested has been submitted. Our team is reviewing your files.'
-            )}
-          </p>
+          <div className="grid grid-cols-3 gap-2 rounded-lg border border-slate-200/75 bg-slate-50/75 p-2.5 text-center">
+            <div>
+              <p className="font-mono tabular-nums text-base font-semibold text-slate-900">
+                {actionRequiredCount}
+              </p>
+              <p className="text-[11px] text-slate-500">Needs upload</p>
+            </div>
+            <div className="border-x border-slate-200/75">
+              <p className="font-mono tabular-nums text-base font-semibold text-slate-900">
+                {inReviewItems.length}
+              </p>
+              <p className="text-[11px] text-slate-500">In review</p>
+            </div>
+            <div>
+              <p className="font-mono tabular-nums text-base font-semibold text-emerald-700">
+                {completeItems.length}
+              </p>
+              <p className="text-[11px] text-slate-500">Complete</p>
+            </div>
+          </div>
+
+          {actionRequiredCount > 0 ? (
+            <p className="text-sm text-slate-600">
+              <span className="font-semibold text-slate-900 font-mono tabular-nums">
+                {actionRequiredCount}
+              </span>{' '}
+              {actionRequiredCount === 1 ? 'document needs' : 'documents need'} your upload below.
+            </p>
+          ) : (
+            <div
+              role="status"
+              className="flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50/80 px-3.5 py-3 text-sm text-emerald-900"
+            >
+              <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>
+                You are all caught up. Every requested document has been received by{' '}
+                {portal.org.name}.
+              </span>
+            </div>
+          )}
         </div>
 
         {/* 1. Rejected, please resubmit */}
@@ -361,7 +391,7 @@ export function PublicPortalPage() {
             Still needed ({neededItems.length})
           </h2>
           {neededItems.length === 0 ? (
-            <div className="rounded-xl border border-slate-200/90 bg-white px-5 py-7 text-center space-y-1.5">
+            <div className="surface-card px-5 py-7 text-center space-y-1.5">
               <CheckCircle2 className="mx-auto h-5 w-5 text-emerald-600" aria-hidden="true" />
               <p className="text-base sm:text-sm font-medium text-slate-900">
                 All requested items have been uploaded
@@ -376,7 +406,7 @@ export function PublicPortalPage() {
               return (
                 <article
                   key={item.id}
-                  className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-4"
+                  className="surface-card p-5 space-y-4"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
@@ -422,7 +452,7 @@ export function PublicPortalPage() {
               return (
                 <article
                   key={item.id}
-                  className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3"
+                  className="surface-card p-5 space-y-3"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
@@ -463,7 +493,7 @@ export function PublicPortalPage() {
               fullWidth
               aria-expanded={completedExpanded}
               onClick={() => setCompletedExpanded((v) => !v)}
-              className="justify-between px-4 py-3.5 rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:bg-slate-50 text-slate-900"
+              className="justify-between px-4 py-3.5 surface-card hover:bg-slate-50 text-slate-900"
             >
               <span id="section-complete" className="text-base sm:text-sm font-semibold">
                 Complete ({completeItems.length})
@@ -475,26 +505,35 @@ export function PublicPortalPage() {
               )}
             </Button>
 
-            {completedExpanded && (
-              <div className="space-y-2.5">
-                {completeItems.map((item) => (
-                  <article
-                    key={item.id}
-                    className="rounded-xl border border-slate-200/90 bg-white px-5 py-4 flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <h3 className="text-base sm:text-sm font-medium text-slate-800 truncate">
-                        {item.label}
-                      </h3>
-                      <p className="text-xs font-mono tabular-nums text-slate-500 mt-0.5">
-                        Approved · {formatAbsoluteDate(item.completed_at ?? item.updated_at)}
-                      </p>
-                    </div>
-                    <StatusPill status="complete" />
-                  </article>
-                ))}
-              </div>
-            )}
+            <AnimatePresence initial={false}>
+              {completedExpanded && (
+                <motion.div
+                  key="complete-list"
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                  transition={{ duration: prefersReducedMotion ? 0 : 0.16, ease: 'easeOut' }}
+                  className="space-y-2.5"
+                >
+                  {completeItems.map((item) => (
+                    <article
+                      key={item.id}
+                      className="surface-card px-5 py-4 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <h3 className="text-base sm:text-sm font-medium text-slate-800 truncate">
+                          {item.label}
+                        </h3>
+                        <p className="text-xs font-mono tabular-nums text-slate-500 mt-0.5">
+                          Approved · {formatAbsoluteDate(item.completed_at ?? item.updated_at)}
+                        </p>
+                      </div>
+                      <StatusPill status="complete" />
+                    </article>
+                  ))}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </section>
         )}
       </div>

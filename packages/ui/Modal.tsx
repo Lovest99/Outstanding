@@ -1,7 +1,10 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 import { Button } from './Button';
 import { cn } from './cn';
+
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export interface ModalProps {
   open: boolean;
@@ -22,17 +25,57 @@ export function Modal({
   children,
   footer,
 }: ModalProps) {
+  const titleId = useId();
+  const descId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!open) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+
+    // Focus first focusable element inside the modal
+    const focusTimer = window.setTimeout(() => {
+      const container = panelRef.current;
+      if (!container) return;
+      const focusables = container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
+      if (focusables.length > 0) {
+        focusables[0].focus();
+      } else {
+        container.focus();
+      }
+    }, 20);
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab' && panelRef.current) {
+        const focusables = Array.from(
+          panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
+
     window.addEventListener('keydown', onKeyDown);
     return () => {
+      window.clearTimeout(focusTimer);
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
+      previouslyFocused?.focus?.();
     };
   }, [open, onClose]);
 
@@ -51,7 +94,8 @@ export function Modal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="modal-title"
+      aria-labelledby={titleId}
+      aria-describedby={description ? descId : undefined}
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
       <div
@@ -60,8 +104,10 @@ export function Modal({
         aria-hidden="true"
       />
       <div
+        ref={panelRef}
+        tabIndex={-1}
         className={cn(
-          'relative z-10 w-full rounded-t-2xl sm:rounded-xl border border-slate-200 bg-white shadow-2xl flex flex-col max-h-[92vh] animate-modal-panel',
+          'relative z-10 w-full rounded-t-2xl sm:rounded-xl border border-slate-200 bg-white shadow-2xl flex flex-col max-h-[92vh] animate-modal-panel focus:outline-none',
           widthClass
         )}
       >
@@ -72,11 +118,13 @@ export function Modal({
 
         <div className="flex items-start justify-between gap-4 border-b border-slate-200/90 px-5 py-4">
           <div className="min-w-0">
-            <h2 id="modal-title" className="text-lg font-semibold text-slate-900">
+            <h2 id={titleId} className="text-lg font-semibold text-slate-900">
               {title}
             </h2>
             {description && (
-              <p className="mt-1 text-sm text-slate-600 leading-relaxed">{description}</p>
+              <p id={descId} className="mt-1 text-sm text-slate-600 leading-relaxed">
+                {description}
+              </p>
             )}
           </div>
           <Button

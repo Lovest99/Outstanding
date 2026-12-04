@@ -88,33 +88,39 @@ function SortableItemRow({
       ref={setNodeRef}
       style={style}
       className={cn(
-        'rounded-xl border bg-white p-4 sm:p-5 space-y-4 transition-[border-color,box-shadow]',
+        'p-4 sm:p-5 space-y-4 transition-[border-color,box-shadow]',
         isDragging
-          ? 'border-[#1E3A5F] shadow-xl z-20'
-          : 'border-slate-200/90 shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
+          ? 'rounded-xl border border-[#1E3A5F] bg-white shadow-xl z-20'
+          : 'surface-card'
       )}
     >
-      <div className="flex items-start gap-2.5 sm:gap-3">
-        <div className="flex flex-col items-center gap-1 pt-1 shrink-0">
+      <div className="flex items-start gap-2.5 sm:gap-3.5">
+        <div className="flex flex-col items-center gap-1 pt-0.5 shrink-0">
+          <span
+            aria-hidden="true"
+            className="font-mono tabular-nums text-[11px] font-semibold text-slate-500 bg-slate-100 border border-slate-200/80 rounded-md px-1.5 py-0.5 leading-none"
+          >
+            {String(index + 1).padStart(2, '0')}
+          </span>
           <Button
             variant="ghost"
             size="sm"
             aria-label={`Drag item ${index + 1} to reorder`}
-            className="px-1.5 min-h-[36px] sm:min-h-[32px] text-slate-400 hover:text-slate-700 cursor-grab active:cursor-grabbing"
+            className="px-1.5 min-h-[36px] sm:min-h-[30px] text-slate-400 hover:text-slate-700 cursor-grab active:cursor-grabbing"
             {...attributes}
             {...listeners}
           >
             <GripVertical className="h-4 w-4" />
           </Button>
-          {/* Mobile & keyboard accessible move up / down controls */}
-          <div className="flex sm:hidden flex-col gap-0.5">
+          {/* Keyboard & touch accessible move up / down controls */}
+          <div className="flex flex-col gap-0.5">
             <Button
               variant="ghost"
               size="sm"
               disabled={index === 0}
               aria-label={`Move item ${index + 1} up`}
               onClick={() => onMove(index, index - 1)}
-              className="px-1.5 min-h-[36px] text-slate-500"
+              className="px-1.5 min-h-[36px] sm:min-h-[26px] text-slate-400 hover:text-slate-700"
             >
               <ArrowUp className="h-3.5 w-3.5" />
             </Button>
@@ -124,7 +130,7 @@ function SortableItemRow({
               disabled={index === total - 1}
               aria-label={`Move item ${index + 1} down`}
               onClick={() => onMove(index, index + 1)}
-              className="px-1.5 min-h-[36px] text-slate-500"
+              className="px-1.5 min-h-[36px] sm:min-h-[26px] text-slate-400 hover:text-slate-700"
             >
               <ArrowDown className="h-3.5 w-3.5" />
             </Button>
@@ -485,7 +491,7 @@ export function TemplateEditorPage() {
       </div>
 
       {/* Template Meta Header */}
-      <div className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-4">
+      <div className="surface-card p-5 space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Input
             label="Template name"

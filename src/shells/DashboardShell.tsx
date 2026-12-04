@@ -33,17 +33,40 @@ const NAV_ITEMS: NavItem[] = [
 
 const MOBILE_TABS = NAV_ITEMS.slice(0, 5);
 
-function getBreadcrumbLabel(pathname: string): string {
-  if (pathname === '/app' || pathname === '/app/') return 'Dashboard';
-  if (pathname.startsWith('/app/clients/')) return 'Clients / Detail';
-  if (pathname.startsWith('/app/clients')) return 'Clients';
-  if (pathname.startsWith('/app/engagements/')) return 'Engagements / Checklist';
-  if (pathname.startsWith('/app/requests')) return 'Requests';
-  if (pathname.startsWith('/app/templates/')) return 'Templates / Editor';
-  if (pathname.startsWith('/app/templates')) return 'Templates';
-  if (pathname.startsWith('/app/reports')) return 'Reports';
-  if (pathname.startsWith('/app/settings')) return 'Settings';
-  return 'Workspace';
+function OutstandingMark() {
+  return (
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <rect width="24" height="24" rx="6" fill="#1E3A5F" />
+      <rect x="5.5" y="5.5" width="13" height="13" rx="3.5" stroke="#FFFFFF" strokeWidth="1.75" />
+      <path d="M9.5 12.2L11.2 13.9L14.8 10.1" stroke="#FFFFFF" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function getBreadcrumbTrail(pathname: string): Array<{ label: string; to?: string }> {
+  if (pathname === '/app' || pathname === '/app/') return [{ label: 'Dashboard' }];
+  if (pathname.startsWith('/app/clients/')) {
+    return [{ label: 'Clients', to: '/app/clients' }, { label: 'Client record' }];
+  }
+  if (pathname.startsWith('/app/clients')) return [{ label: 'Clients' }];
+  if (pathname.startsWith('/app/engagements/')) {
+    return [{ label: 'Clients', to: '/app/clients' }, { label: 'Engagement checklist' }];
+  }
+  if (pathname.startsWith('/app/requests')) return [{ label: 'Requests' }];
+  if (pathname.startsWith('/app/templates/')) {
+    return [{ label: 'Templates', to: '/app/templates' }, { label: 'Template editor' }];
+  }
+  if (pathname.startsWith('/app/templates')) return [{ label: 'Templates' }];
+  if (pathname.startsWith('/app/reports')) return [{ label: 'Reports' }];
+  if (pathname.startsWith('/app/settings')) return [{ label: 'Settings' }];
+  return [{ label: 'Workspace' }];
 }
 
 export function DashboardShell() {
@@ -69,18 +92,27 @@ export function DashboardShell() {
     return location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
   };
 
-  const sectionTitle = getBreadcrumbLabel(location.pathname);
+  const breadcrumbs = getBreadcrumbTrail(location.pathname);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex">
+    <div className="min-h-screen bg-[#F7F8FA] text-slate-900 flex">
+      {/* WCAG 2.2 Skip to content link */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[70] focus:rounded-lg focus:bg-[#1E3A5F] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:w-[248px] md:shrink-0 md:flex-col border-r border-slate-200/90 bg-white sticky top-0 h-screen">
-        <div className="flex h-16 items-center px-5 border-b border-slate-200/90">
+      <aside className="hidden md:flex md:w-[252px] md:shrink-0 md:flex-col border-r border-slate-200/85 bg-white sticky top-0 h-screen">
+        <div className="flex h-16 items-center px-5 border-b border-slate-200/85">
           <Link
             to="/app"
-            className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] rounded"
+            className="inline-flex items-center gap-2.5 font-display text-[17px] font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] rounded-md"
           >
-            Outstanding
+            <OutstandingMark />
+            <span>Outstanding</span>
           </Link>
         </div>
 
@@ -94,23 +126,29 @@ export function DashboardShell() {
                 to={item.to}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-1',
+                  'group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-1',
                   active
-                    ? 'bg-[#1E3A5F] text-white shadow-[0_1px_2px_rgba(15,23,42,0.14)]'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-[#1E3A5F] text-white shadow-[0_1px_2px_rgba(15,23,42,0.16)]'
+                    : 'text-slate-600 hover:bg-slate-100/90 hover:text-slate-900'
                 )}
               >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <Icon
+                  className={cn(
+                    'h-4 w-4 shrink-0 transition-colors',
+                    active ? 'text-white' : 'text-slate-400 group-hover:text-slate-700'
+                  )}
+                  aria-hidden="true"
+                />
                 <span>{item.label}</span>
               </Link>
             );
           })}
         </nav>
 
-        <div className="border-t border-slate-200/90 p-3 space-y-2.5">
+        <div className="border-t border-slate-200/85 p-3 space-y-2.5">
           <Link
             to="/p/alder-meridian-fy26-9x2k"
-            className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+            className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/85 bg-[#F7F8FA] px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
           >
             <span className="truncate">Preview client portal</span>
             <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
@@ -141,33 +179,54 @@ export function DashboardShell() {
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Desktop Contextual Top Bar */}
-        <header className="hidden md:flex sticky top-0 z-20 h-16 items-center justify-between gap-8 border-b border-slate-200/90 bg-white/90 backdrop-blur-md px-6 lg:px-8">
-          <div className="flex items-center gap-2 text-sm text-slate-500 min-w-0">
-            <span className="font-medium text-slate-800 truncate">{sectionTitle}</span>
-          </div>
+        <header className="hidden md:flex sticky top-0 z-20 h-16 items-center justify-between gap-8 border-b border-slate-200/85 bg-white/88 backdrop-blur-md px-6 lg:px-8">
+          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm min-w-0">
+            {breadcrumbs.map((crumb, idx) => (
+              <React.Fragment key={crumb.label}>
+                {idx > 0 && (
+                  <span className="text-slate-300" aria-hidden="true">
+                    /
+                  </span>
+                )}
+                {crumb.to ? (
+                  <Link
+                    to={crumb.to}
+                    className="text-slate-500 hover:text-slate-900 transition-colors whitespace-nowrap"
+                  >
+                    {crumb.label}
+                  </Link>
+                ) : (
+                  <span className="font-medium text-slate-900 truncate">{crumb.label}</span>
+                )}
+              </React.Fragment>
+            ))}
+          </nav>
 
           <Button
             variant="secondary"
             size="sm"
             onClick={() => setPaletteOpen(true)}
             aria-label="Open quick jump search"
-            className="w-64 justify-between text-slate-500 font-normal"
+            className="w-64 justify-between text-slate-500 font-normal bg-[#F7F8FA] border-slate-200/90 hover:bg-white"
           >
             <span className="inline-flex items-center gap-2 truncate">
               <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" aria-hidden="true" />
               <span className="truncate">Quick jump…</span>
             </span>
-            <kbd className="font-mono text-[11px] text-slate-400">⌘K</kbd>
+            <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-500">
+              ⌘K
+            </kbd>
           </Button>
         </header>
 
         {/* Mobile Sticky Top Bar (56px) */}
-        <header className="md:hidden sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-slate-200/90 bg-white/95 backdrop-blur-md px-4">
+        <header className="md:hidden sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-slate-200/85 bg-white/95 backdrop-blur-md px-4">
           <Link
             to="/app"
-            className="font-display text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 font-display text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
           >
-            Outstanding
+            <OutstandingMark />
+            <span>Outstanding</span>
           </Link>
 
           <div className="flex items-center gap-1 shrink-0">
@@ -195,8 +254,13 @@ export function DashboardShell() {
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-28 md:pb-12">
-          <Outlet />
+        <main
+          id="main-content"
+          className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-28 md:pb-12"
+        >
+          <div key={location.pathname} className="animate-page-in">
+            <Outlet />
+          </div>
         </main>
       </div>
 

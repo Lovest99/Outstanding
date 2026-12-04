@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Bell,
   CheckCircle2,
+  Clock,
   Download,
   FileStack,
   PauseCircle,
@@ -18,7 +19,7 @@ import type {
   Template,
 } from '@/packages/core/schemas/outstanding';
 import { outstandingApi } from '@/packages/core/api-client/outstanding';
-import { formatAbsoluteDate, formatRelativeDue } from '@/packages/core/utils/date';
+import { formatAbsoluteDate, formatRelativeDue, formatTimeAgo } from '@/packages/core/utils/date';
 import {
   Button,
   Checkbox,
@@ -415,17 +416,36 @@ export function EngagementDetailPage() {
         </Link>
 
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+              <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-slate-900">
                 {engagement.name}
               </h1>
               <StatusPill status={engagement.status} kind="engagement" />
             </div>
-            <p className="text-base sm:text-sm text-slate-600">
-              {engagement.client_name} · {engagement.type} · {engagement.period}
-              {engagement.reminders_paused && ' · Reminders paused'}
-            </p>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-base sm:text-sm text-slate-600">
+              <span>
+                {engagement.client_name} · {engagement.type} · {engagement.period}
+              </span>
+              {engagement.last_used_at && (
+                <>
+                  <span aria-hidden="true" className="text-slate-300">·</span>
+                  <span className="inline-flex items-center gap-1 text-xs font-mono tabular-nums text-slate-500">
+                    <Clock className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                    Portal visited {formatTimeAgo(engagement.last_used_at)}
+                  </span>
+                </>
+              )}
+              {engagement.reminders_paused && (
+                <>
+                  <span aria-hidden="true" className="text-slate-300">·</span>
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-800">
+                    <PauseCircle className="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
+                    Reminders paused
+                  </span>
+                </>
+              )}
+            </div>
           </div>
 
           <div className="no-print flex flex-wrap items-center gap-2">
@@ -458,7 +478,7 @@ export function EngagementDetailPage() {
       </div>
 
       {/* Progress & Filter Strip */}
-      <div className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-4">
+      <div className="surface-card p-5 space-y-4">
         <ProgressBar
           completed={engagement.completed_items}
           total={engagement.total_items}
@@ -497,8 +517,8 @@ export function EngagementDetailPage() {
           onCtaClick={() => setFilter('all')}
         />
       ) : (
-        <div className="rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
-          <div className="flex items-center justify-between gap-3 border-b border-slate-200/90 bg-slate-50/70 px-4 sm:px-5 py-3">
+        <div className="surface-card overflow-hidden">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-200/80 bg-slate-50/70 px-4 sm:px-5 py-3">
             <Checkbox
               checked={allVisibleSelected}
               onChange={toggleSelectAll}
@@ -604,7 +624,7 @@ export function EngagementDetailPage() {
                   </div>
 
                   {/* Mobile action row */}
-                  <div className="no-print mt-3 pl-8 grid grid-cols-3 sm:hidden gap-2">
+                  <div className="no-print mt-3 pl-0 sm:pl-8 grid grid-cols-3 sm:hidden gap-2">
                     <Button
                       variant="secondary"
                       size="sm"

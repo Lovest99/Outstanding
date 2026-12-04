@@ -5,6 +5,8 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -23,11 +25,43 @@ import {
   useToast,
 } from '@/packages/ui';
 
+interface TurnaroundTooltipProps {
+  active?: boolean;
+  payload?: Array<{
+    payload?: {
+      client_name: string;
+      avg_days_to_complete: number;
+      completed_count: number;
+    };
+  }>;
+}
+
+function TurnaroundTooltip({ active, payload }: TurnaroundTooltipProps) {
+  const row = payload?.[0]?.payload;
+  if (!active || !row) return null;
+  return (
+    <div className="rounded-xl border border-slate-200/90 bg-white px-3.5 py-2.5 shadow-[0_8px_24px_rgba(15,23,42,0.10)] text-xs space-y-1">
+      <p className="font-semibold text-slate-900">{row.client_name}</p>
+      <div className="flex items-center justify-between gap-4 text-slate-600">
+        <span>Avg turnaround</span>
+        <span className="font-mono tabular-nums font-semibold text-[#1E3A5F]">
+          {row.avg_days_to_complete} days
+        </span>
+      </div>
+      <div className="flex items-center justify-between gap-4 text-slate-500">
+        <span>Approved items</span>
+        <span className="font-mono tabular-nums">{row.completed_count}</span>
+      </div>
+    </div>
+  );
+}
+
 export function ReportsPage() {
   const { pushToast } = useToast();
   const [data, setData] = useState<ReportsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [hoveredBarIndex, setHoveredBarIndex] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -105,12 +139,13 @@ export function ReportsPage() {
   }
 
   const rows = data.clients_by_outstanding;
-  const avgTurnaround =
+  const avgTurnaroundNum =
     rows.length > 0
-      ? (
-          rows.reduce((sum, r) => sum + r.avg_days_to_complete, 0) / rows.length
-        ).toFixed(1)
-      : '0.0';
+      ? Number(
+          (rows.reduce((sum, r) => sum + r.avg_days_to_complete, 0) / rows.length).toFixed(1)
+        )
+      : 0;
+  const avgTurnaround = avgTurnaroundNum.toFixed(1);
   const totalOutstanding = rows.reduce((sum, r) => sum + r.outstanding_count, 0);
   const totalOverdue = rows.reduce((sum, r) => sum + r.overdue_count, 0);
   const avgCompletion =
@@ -120,9 +155,11 @@ export function ReportsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Reports</h1>
+          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-slate-900">
+            Reports
+          </h1>
           <p className="mt-1 text-base sm:text-sm text-slate-600">
             Turnaround speed and outstanding workload broken down by client.
           </p>
@@ -168,21 +205,30 @@ export function ReportsPage() {
           </div>
 
           {/* Bar Chart: Avg days to complete per client */}
-          <section className="rounded-xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-            <div className="mb-5">
-              <h2 className="text-base font-semibold text-slate-900">
-                Average days to complete per client
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Measured from request creation to completed review
-              </p>
+          <section className="surface-card p-5 sm:p-6">
+            <div className="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Average days to complete per client
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Measured from request creation to completed review
+                </p>
+              </div>
+              {avgTurnaroundNum > 0 && (
+                <span className="inline-flex items-center gap-2 text-xs font-mono tabular-nums text-slate-500">
+                  <span className="inline-block w-4 border-t border-dashed border-slate-400" aria-hidden="true" />
+                  Practice avg: {avgTurnaround}d
+                </span>
+              )}
             </div>
 
             <div className="h-72 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={data.avg_days_by_client}
-                  margin={{ top: 8, right: 12, left: -12, bottom: 8 }}
+                  margin={{ top: 12, right: 16, left: -12, bottom: 8 }}
+                  onMouseLeave={() => setHoveredBarIndex(null)}
                 >
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                   <XAxis
@@ -200,31 +246,45 @@ export function ReportsPage() {
                     tickLine={false}
                     unit="d"
                   />
+                  {avgTurnaroundNum > 0 && (
+                    <ReferenceLine
+                      y={avgTurnaroundNum}
+                      stroke="#94A3B8"
+                      strokeDasharray="4 4"
+                      strokeWidth={1.25}
+                    />
+                  )}
                   <Tooltip
-                    cursor={{ fill: '#F1F5F9' }}
-                    contentStyle={{
-                      backgroundColor: '#FFFFFF',
-                      border: '1px solid #E2E8F0',
-                      borderRadius: '0.75rem',
-                      boxShadow: '0 4px 12px rgba(15, 23, 42, 0.08)',
-                      fontSize: '12px',
-                    }}
-                    formatter={(value) => [`${value ?? 0} days`, 'Avg turnaround']}
+                    cursor={{ fill: 'rgba(241, 245, 249, 0.7)' }}
+                    content={<TurnaroundTooltip />}
                   />
                   <Bar
                     dataKey="avg_days_to_complete"
-                    fill="#1E3A5F"
                     radius={[6, 6, 0, 0]}
-                    maxBarSize={54}
-                  />
+                    maxBarSize={52}
+                    onMouseEnter={(_, index) => setHoveredBarIndex(index)}
+                  >
+                    {data.avg_days_by_client.map((entry, idx) => (
+                      <Cell
+                        key={entry.client_id}
+                        fill={
+                          hoveredBarIndex === null
+                            ? '#1E3A5F'
+                            : hoveredBarIndex === idx
+                            ? '#152B47'
+                            : '#94A3B8'
+                        }
+                      />
+                    ))}
+                  </Bar>
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </section>
 
           {/* Desktop Table: Clients by outstanding count */}
-          <section className="hidden md:block rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
-            <div className="border-b border-slate-200/90 px-5 py-4">
+          <section className="hidden md:block surface-card overflow-hidden">
+            <div className="border-b border-slate-200/80 px-5 py-4">
               <h2 className="text-base font-semibold text-slate-900">
                 Clients by outstanding count
               </h2>
@@ -300,7 +360,7 @@ export function ReportsPage() {
               <Link
                 key={row.client_id}
                 to={`/app/clients/${row.client_id}`}
-                className="block rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3"
+                className="block surface-card-interactive p-4 space-y-3"
               >
                 <div className="flex items-start justify-between gap-2">
                   <p className="text-base font-semibold text-slate-900">{row.client_name}</p>

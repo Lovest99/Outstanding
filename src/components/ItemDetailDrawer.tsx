@@ -1,5 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Download, FileText, Send } from 'lucide-react';
+import {
+  AlertCircle,
+  Bell,
+  CheckCircle2,
+  Download,
+  Eye,
+  FileText,
+  Send,
+} from 'lucide-react';
 import {
   REQUEST_STATUSES,
   type RequestItem,
@@ -24,6 +32,19 @@ import {
   useToast,
 } from '@/packages/ui';
 
+function decodeBase64Preview(dataUrl?: string, mimeType?: string): string | null {
+  if (!dataUrl || !mimeType) return null;
+  if (!mimeType.startsWith('text/')) return null;
+  const parts = dataUrl.split(',');
+  if (parts.length < 2) return null;
+  try {
+    const decoded = atob(parts[1]);
+    return decoded.slice(0, 320);
+  } catch {
+    return null;
+  }
+}
+
 export interface ItemDetailDrawerProps {
   itemId: string | null;
   team: TeamMember[];
@@ -46,6 +67,7 @@ export function ItemDetailDrawer({
   const [noteBody, setNoteBody] = useState('');
   const [noteError, setNoteError] = useState<string | null>(null);
   const [savingNote, setSavingNote] = useState(false);
+  const [reminding, setReminding] = useState(false);
 
   useEffect(() => {
     if (!itemId) {
@@ -87,6 +109,7 @@ export function ItemDetailDrawer({
       return;
     }
     setRejectionError(null);
+    setPendingStatus(nextStatus);
     const previous = item;
     const optimistic: RequestItem = {
       ...item,
@@ -99,6 +122,7 @@ export function ItemDetailDrawer({
     try {
       const saved = await outstandingApi.updateRequestStatus(item.id, nextStatus, reason);
       setItem(saved);
+      setPendingStatus(saved.status);
       onItemUpdated(saved);
       pushToast({
         tone: 'success',
@@ -113,6 +137,29 @@ export function ItemDetailDrawer({
         title: 'Status change reverted',
         description: err instanceof Error ? err.message : 'Please try again.',
       });
+    }
+  };
+
+  const handleSendReminder = async () => {
+    if (!item) return;
+    setReminding(true);
+    try {
+      const res = await outstandingApi.remindRequestItem(item.id);
+      setItem(res.item);
+      onItemUpdated(res.item);
+      pushToast({
+        tone: 'success',
+        title: `Reminder sent to ${item.client_name}`,
+        description: `Followed up on "${item.label}".`,
+      });
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Reminder failed',
+        description: err instanceof Error ? err.message : 'Please try again.',
+      });
+    } finally {
+      setReminding(false);
     }
   };
 
@@ -206,23 +253,76 @@ export function ItemDetailDrawer({
         </div>
       ) : (
         <div className="space-y-6">
-          {/* Status & Meta */}
-          <div className="space-y-3">
+          {/* Status & Quick Review Action Bar */}
+          <div className="space-y-3.5">
             <div className="flex flex-wrap items-center gap-2.5">
               <StatusPill status={item.status} />
               {due && (
-                <span className="text-xs font-mono tabular-nums text-slate-600">
+                <span
+                  className={`text-xs font-mono tabular-nums ${
+                    due.isOverdue && item.status !== 'complete'
+                      ? 'text-red-700 font-medium'
+                      : 'text-slate-600'
+                  }`}
+                >
                   {due.label} · {formatAbsoluteDate(item.due_at)}
                 </span>
               )}
             </div>
+
             {item.description && (
               <p className="text-sm text-slate-600 leading-relaxed">{item.description}</p>
             )}
+
+            {/* One-click advisory triage actions */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {item.status !== 'complete' && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => void applyStatusChange('complete', null)}
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Approve &amp; complete
+                </Button>
+              )}
+              {item.status === 'uploaded' && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void applyStatusChange('in_review', null)}
+                >
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                  Start review
+                </Button>
+              )}
+              {(item.status === 'uploaded' || item.status === 'in_review') && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setPendingStatus('rejected')}
+                  className="text-red-700 hover:text-red-800 hover:bg-red-50 hover:border-red-200"
+                >
+                  <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                  Reject
+                </Button>
+              )}
+              {(item.status === 'requested' || item.status === 'rejected') && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={reminding}
+                  onClick={() => void handleSendReminder()}
+                >
+                  <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+                  Send reminder
+                </Button>
+              )}
+            </div>
           </div>
 
           {/* Workflow Controls */}
-          <div className="space-y-3 border-t border-slate-200 pt-5">
+          <div className="space-y-3 border-t border-slate-200/90 pt-5">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Select
                 label="Status"
@@ -260,32 +360,47 @@ export function ItemDetailDrawer({
                   error={rejectionError ?? undefined}
                   className="min-h-[76px]"
                 />
-                <Button
-                  variant="danger"
-                  size="sm"
-                  onClick={() => void applyStatusChange('rejected', rejectionReason)}
-                >
-                  Confirm rejection
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    onClick={() => void applyStatusChange('rejected', rejectionReason)}
+                  >
+                    Confirm rejection
+                  </Button>
+                  {item.status !== 'rejected' && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setPendingStatus(item.status);
+                        setRejectionError(null);
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  )}
+                </div>
               </div>
             )}
           </div>
 
           {/* Attachments Preview & Download */}
-          <section className="border-t border-slate-200 pt-5 space-y-3">
+          <section className="border-t border-slate-200/90 pt-5 space-y-3">
             <h3 className="text-sm font-semibold text-slate-900">
               Attachments ({item.attachments?.length ?? 0})
             </h3>
             {!item.attachments || item.attachments.length === 0 ? (
               <p className="text-sm text-slate-500">No files uploaded yet.</p>
             ) : (
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 {item.attachments.map((att) => {
                   const isImage = att.mime_type.startsWith('image/') && att.data_url;
+                  const textPreview = decodeBase64Preview(att.data_url, att.mime_type);
                   return (
                     <div
                       key={att.id}
-                      className="rounded-xl border border-slate-200 bg-slate-50/50 p-3 space-y-2.5"
+                      className="rounded-xl border border-slate-200/90 bg-[#F7F8FA] p-3.5 space-y-2.5"
                     >
                       {isImage && (
                         <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
@@ -320,8 +435,13 @@ export function ItemDetailDrawer({
                           Download
                         </Button>
                       </div>
+                      {textPreview && (
+                        <pre className="overflow-x-auto rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-[11px] leading-relaxed text-slate-700 whitespace-pre-wrap">
+                          {textPreview}
+                        </pre>
+                      )}
                       {att.note && (
-                        <p className="text-xs text-slate-700 bg-white rounded-md border border-slate-200 px-2.5 py-2">
+                        <p className="text-xs text-slate-700 bg-white rounded-md border border-slate-200 px-2.5 py-2 leading-relaxed">
                           Client note: “{att.note}”
                         </p>
                       )}
@@ -333,7 +453,7 @@ export function ItemDetailDrawer({
           </section>
 
           {/* Internal Notes */}
-          <section className="border-t border-slate-200 pt-5 space-y-3">
+          <section className="border-t border-slate-200/90 pt-5 space-y-3">
             <h3 className="text-sm font-semibold text-slate-900">Internal notes</h3>
             <form onSubmit={handleAddNote} className="space-y-2.5">
               <Textarea
@@ -354,7 +474,7 @@ export function ItemDetailDrawer({
                 {item.notes.map((note) => (
                   <div
                     key={note.id}
-                    className="rounded-lg border border-slate-200 bg-white p-3 text-sm"
+                    className="rounded-lg border border-slate-200/90 bg-white p-3 text-sm"
                   >
                     <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
                       <span className="font-medium text-slate-800">{note.author}</span>
@@ -367,16 +487,20 @@ export function ItemDetailDrawer({
             )}
           </section>
 
-          {/* History */}
-          <section className="border-t border-slate-200 pt-5 space-y-3">
+          {/* History Timeline */}
+          <section className="border-t border-slate-200/90 pt-5 space-y-3">
             <h3 className="text-sm font-semibold text-slate-900">History</h3>
             {!item.history || item.history.length === 0 ? (
               <p className="text-sm text-slate-500">No history recorded yet.</p>
             ) : (
-              <ol className="space-y-2.5 text-xs text-slate-600">
+              <ol className="relative space-y-3 pl-4 before:absolute before:left-[5px] before:top-1.5 before:bottom-1.5 before:w-px before:bg-slate-200">
                 {item.history.map((evt) => (
-                  <li key={evt.id} className="flex items-baseline justify-between gap-3">
-                    <span className="text-slate-800">{evt.summary}</span>
+                  <li key={evt.id} className="relative flex items-baseline justify-between gap-3 text-xs">
+                    <span
+                      aria-hidden="true"
+                      className="absolute -left-[14px] top-1.5 h-2 w-2 rounded-full border border-slate-300 bg-white"
+                    />
+                    <span className="text-slate-800 leading-snug">{evt.summary}</span>
                     <span className="font-mono tabular-nums text-slate-500 shrink-0">
                       {formatTimeAgo(evt.created_at)}
                     </span>

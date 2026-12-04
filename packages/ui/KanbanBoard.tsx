@@ -24,6 +24,23 @@ import { Checkbox, Select } from './Input';
 import { REQUEST_STATUS_META, StatusPill } from './StatusPill';
 import { cn } from './cn';
 
+const COLUMN_TOP_ACCENT: Record<RequestStatus, string> = {
+  requested: 'bg-slate-400',
+  uploaded: 'bg-blue-500',
+  in_review: 'bg-amber-500',
+  rejected: 'bg-red-500',
+  complete: 'bg-emerald-500',
+};
+
+function initialsFromName(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? '')
+    .join('');
+}
+
 export interface KanbanBoardProps {
   items: RequestItem[];
   selectedIds: Set<string>;
@@ -59,7 +76,7 @@ function KanbanCardSurface({
           ? 'border-[#1E3A5F] shadow-xl rotate-[0.5deg] w-[216px]'
           : selected
           ? 'border-[#1E3A5F] ring-1 ring-[#1E3A5F] shadow-[0_1px_3px_rgba(30,58,95,0.12)]'
-          : 'border-slate-200/90 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-slate-300 hover:shadow-[0_2px_6px_rgba(15,23,42,0.06)]'
+          : 'border-slate-200/90 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-slate-300 hover:shadow-[0_4px_12px_rgba(15,23,42,0.06)]'
       )}
     >
       <div className="flex items-start justify-between gap-2">
@@ -73,21 +90,32 @@ function KanbanCardSurface({
         ) : (
           <span />
         )}
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label={`Drag ${item.label} to another status`}
-          className="min-h-[28px] px-1 text-slate-400 hover:text-slate-700 cursor-grab active:cursor-grabbing"
-          {...dragHandleProps}
-        >
-          <GripVertical className="h-4 w-4" />
-        </Button>
+        <div className="flex items-center gap-1">
+          {item.assignee_name && (
+            <span
+              title={`Assigned to ${item.assignee_name}`}
+              aria-label={`Assigned to ${item.assignee_name}`}
+              className="flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-[10px] font-semibold text-slate-600"
+            >
+              {initialsFromName(item.assignee_name)}
+            </span>
+          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={`Drag ${item.label} to another status`}
+            className="min-h-[28px] px-1 text-slate-400 hover:text-slate-700 cursor-grab active:cursor-grabbing"
+            {...dragHandleProps}
+          >
+            <GripVertical className="h-4 w-4" />
+          </Button>
+        </div>
       </div>
 
       <Button
         variant="ghost"
         onClick={() => onItemClick?.(item)}
-        className="mt-1 w-full justify-start px-0 py-0 min-h-0 h-auto text-left whitespace-normal font-medium text-slate-900 hover:bg-transparent hover:text-[#1E3A5F]"
+        className="mt-1.5 w-full justify-start px-0 py-0 min-h-0 h-auto text-left whitespace-normal font-medium text-slate-900 hover:bg-transparent hover:text-[#1E3A5F]"
       >
         <span className="line-clamp-2 text-sm leading-snug">{item.label}</span>
       </Button>
@@ -197,36 +225,41 @@ function KanbanColumn({
     <div
       ref={setNodeRef}
       className={cn(
-        'flex flex-col rounded-xl border p-3 min-h-[440px] transition-colors duration-150',
+        'flex flex-col rounded-xl border overflow-hidden min-h-[440px] transition-colors duration-150',
         isOver
           ? 'border-[#1E3A5F] bg-[#1E3A5F]/[0.04]'
-          : 'border-slate-200/90 bg-slate-100/60'
+          : 'border-slate-200/90 bg-slate-100/65'
       )}
     >
-      <div className="mb-3 flex items-center justify-between gap-2 px-1">
-        <StatusPill status={status} />
-        <span className="text-xs font-mono tabular-nums font-medium text-slate-500">
-          {items.length}
-        </span>
-      </div>
+      {/* Subtle 2px top semantic status rule */}
+      <div className={cn('h-0.5 w-full', COLUMN_TOP_ACCENT[status])} aria-hidden="true" />
 
-      <div className="flex flex-col gap-2.5 flex-1">
-        {items.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-slate-200 bg-white/50 px-3 py-8 text-center text-xs text-slate-400">
-            Drop item here
-          </div>
-        ) : (
-          items.map((item) => (
-            <DraggableKanbanCard
-              key={item.id}
-              item={item}
-              selected={selectedIds.has(item.id)}
-              onToggleSelect={onToggleSelect}
-              onStatusChange={onStatusChange}
-              onItemClick={onItemClick}
-            />
-          ))
-        )}
+      <div className="p-3 flex flex-col flex-1">
+        <div className="mb-3 flex items-center justify-between gap-2 px-0.5">
+          <StatusPill status={status} />
+          <span className="text-xs font-mono tabular-nums font-medium text-slate-500">
+            {items.length}
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-2.5 flex-1">
+          {items.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-slate-200 bg-white/55 px-3 py-8 text-center text-xs text-slate-400">
+              Drop item here
+            </div>
+          ) : (
+            items.map((item) => (
+              <DraggableKanbanCard
+                key={item.id}
+                item={item}
+                selected={selectedIds.has(item.id)}
+                onToggleSelect={onToggleSelect}
+                onStatusChange={onStatusChange}
+                onItemClick={onItemClick}
+              />
+            ))
+          )}
+        </div>
       </div>
     </div>
   );
@@ -274,7 +307,7 @@ export function KanbanBoard({
 
   return (
     <>
-      {/* Desktop 5-column Kanban (horizontal scroll safety at 1024px–1280px, full grid at 1440px) */}
+      {/* Desktop 5-column Kanban */}
       <div className="hidden lg:block overflow-x-auto pb-2 -mx-1 px-1">
         <DndContext
           sensors={sensors}
@@ -315,7 +348,7 @@ export function KanbanBoard({
           if (list.length === 0) return null;
           return (
             <section key={status} aria-label={REQUEST_STATUS_META[status].label}>
-              <div className="sticky top-14 md:top-0 z-10 flex items-center justify-between border-y border-slate-200 bg-slate-50/95 backdrop-blur-sm px-3 py-2 -mx-4 sm:mx-0 sm:rounded-lg sm:border">
+              <div className="sticky top-14 md:top-16 z-10 flex items-center justify-between border-y border-slate-200 bg-[#F7F8FA]/95 backdrop-blur-sm px-4 sm:px-3 py-2.5 -mx-4 sm:mx-0 sm:rounded-lg sm:border">
                 <StatusPill status={status} />
                 <span className="text-xs font-mono tabular-nums text-slate-600">
                   {list.length} {list.length === 1 ? 'item' : 'items'}
@@ -341,13 +374,23 @@ export function KanbanBoard({
                           ariaLabel={`Select ${item.label}`}
                         />
                         <div className="min-w-0 flex-1">
-                          <Button
-                            variant="ghost"
-                            onClick={() => onItemClick(item)}
-                            className="w-full justify-start px-0 py-0 min-h-0 h-auto text-left whitespace-normal font-semibold text-base text-slate-900 hover:bg-transparent"
-                          >
-                            {item.label}
-                          </Button>
+                          <div className="flex items-start justify-between gap-2">
+                            <Button
+                              variant="ghost"
+                              onClick={() => onItemClick(item)}
+                              className="w-full justify-start px-0 py-0 min-h-0 h-auto text-left whitespace-normal font-semibold text-base text-slate-900 hover:bg-transparent"
+                            >
+                              {item.label}
+                            </Button>
+                            {item.assignee_name && (
+                              <span
+                                title={`Assigned to ${item.assignee_name}`}
+                                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-[10px] font-semibold text-slate-600"
+                              >
+                                {initialsFromName(item.assignee_name)}
+                              </span>
+                            )}
+                          </div>
                           <p className="mt-1 text-sm text-slate-600">
                             {item.client_name} · {item.engagement_name}
                           </p>

@@ -275,7 +275,9 @@ export function SettingsPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Settings</h1>
+        <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-slate-900">
+          Settings
+        </h1>
         <p className="mt-1 text-base sm:text-sm text-slate-600">
           Configure your firm branding, team access, and default client reminder rules.
         </p>
@@ -285,7 +287,7 @@ export function SettingsPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <form
           onSubmit={handleSaveOrg}
-          className="lg:col-span-7 rounded-xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-5"
+          className="lg:col-span-7 surface-card p-5 sm:p-6 space-y-5"
         >
           <div>
             <h2 className="text-base font-semibold text-slate-900">Organization profile</h2>
@@ -435,9 +437,9 @@ export function SettingsPage() {
         </form>
 
         {/* Live Client Portal Preview */}
-        <aside className="lg:col-span-5 space-y-3">
+        <aside className="lg:col-span-5 lg:sticky lg:top-24 space-y-3">
           <p className="text-xs font-medium text-slate-500 px-1">Live client portal preview</p>
-          <div className="rounded-xl border border-slate-200/90 bg-slate-50 overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          <div className="surface-card bg-[#F7F8FA] overflow-hidden">
             <div className="h-1.5 w-full" style={{ backgroundColor: validBrandHex }} />
             <div className="p-5 space-y-4">
               <div className="flex items-center justify-between gap-2">
@@ -492,7 +494,7 @@ export function SettingsPage() {
       </div>
 
       {/* Reminder Defaults */}
-      <section className="max-w-3xl rounded-xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+      <section className="max-w-3xl surface-card p-5 sm:p-6">
         <h2 className="text-base font-semibold text-slate-900">Reminder defaults</h2>
         <div className="mt-4">
           <Switch
@@ -506,7 +508,7 @@ export function SettingsPage() {
       </section>
 
       {/* Team Members */}
-      <section className="max-w-3xl rounded-xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-5">
+      <section className="max-w-3xl surface-card p-5 sm:p-6 space-y-5">
         <div>
           <h2 className="text-base font-semibold text-slate-900">Team</h2>
           <p className="mt-0.5 text-sm text-slate-500">

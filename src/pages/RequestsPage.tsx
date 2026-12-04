@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Paperclip } from 'lucide-react';
+import { Eye, Paperclip } from 'lucide-react';
 import {
   REQUEST_STATUSES,
   type Client,
@@ -20,6 +20,7 @@ import {
   REQUEST_STATUS_META,
   SegmentedControl,
   Select,
+  StatusPill,
   Textarea,
   useToast,
 } from '@/packages/ui';
@@ -222,9 +223,11 @@ export function RequestsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Requests</h1>
+          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-slate-900">
+            Requests
+          </h1>
           <p className="mt-1 text-base sm:text-sm text-slate-600">
             Review uploaded client documents across every engagement. Drag cards between columns to update status.
           </p>
@@ -244,7 +247,7 @@ export function RequestsPage() {
       </div>
 
       {/* Filters */}
-      <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3">
+      <div className="surface-card p-4 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Select
             label="Client"
@@ -315,10 +318,10 @@ export function RequestsPage() {
       ) : desktopView === 'list' ? (
         <>
           {/* Desktop Dense Table View */}
-          <div className="hidden lg:block rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-x-auto">
+          <div className="hidden lg:block surface-card overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-600">
+                <tr className="border-b border-slate-200/80 bg-slate-50/70 text-xs font-medium text-slate-600">
                   <th className="px-4 py-3 w-10">
                     <Checkbox
                       checked={allSelected}
@@ -331,7 +334,8 @@ export function RequestsPage() {
                   <th className="px-4 py-3">Client / Engagement</th>
                   <th className="px-4 py-3">Due</th>
                   <th className="px-4 py-3 text-right">Files</th>
-                  <th className="px-4 py-3 w-40">Status</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Review</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
@@ -348,13 +352,15 @@ export function RequestsPage() {
                         />
                       </td>
                       <td className="px-4 py-3">
-                        <Button
-                          variant="ghost"
-                          onClick={() => setDrawerItemId(item.id)}
-                          className="px-0 py-0 min-h-0 h-auto text-left font-medium text-slate-900 hover:bg-transparent hover:text-[#1E3A5F]"
-                        >
-                          {item.label}
-                        </Button>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            variant="ghost"
+                            onClick={() => setDrawerItemId(item.id)}
+                            className="px-0 py-0 min-h-0 h-auto text-left font-medium text-slate-900 hover:bg-transparent hover:text-[#1E3A5F]"
+                          >
+                            {item.label}
+                          </Button>
+                        </div>
                         {item.rejection_reason && item.status === 'rejected' && (
                           <p className="mt-1 text-xs text-red-700 line-clamp-1">
                             {item.rejection_reason}
@@ -363,7 +369,10 @@ export function RequestsPage() {
                       </td>
                       <td className="px-4 py-3">
                         <p className="text-slate-800">{item.client_name}</p>
-                        <p className="text-xs text-slate-500">{item.engagement_name}</p>
+                        <p className="text-xs text-slate-500">
+                          {item.engagement_name}
+                          {item.assignee_name ? ` · ${item.assignee_name}` : ''}
+                        </p>
                       </td>
                       <td className="px-4 py-3 font-mono tabular-nums text-xs">
                         <span
@@ -387,17 +396,31 @@ export function RequestsPage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
-                          <Select
-                            aria-label={`Status for ${item.label}`}
-                            value={item.status}
-                            onChange={(e) => handleStatusChange(item, e.target.value as RequestStatus)}
-                            options={REQUEST_STATUSES.map((s) => ({
-                              value: s,
-                              label: REQUEST_STATUS_META[s].label,
-                            }))}
-                            className="min-h-[32px] py-1 text-xs"
-                          />
+                          <StatusPill status={item.status} />
+                          <div className="w-32">
+                            <Select
+                              aria-label={`Change status for ${item.label}`}
+                              value={item.status}
+                              onChange={(e) => handleStatusChange(item, e.target.value as RequestStatus)}
+                              options={REQUEST_STATUSES.map((s) => ({
+                                value: s,
+                                label: REQUEST_STATUS_META[s].label,
+                              }))}
+                              className="min-h-[30px] py-1 text-xs"
+                            />
+                          </div>
                         </div>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setDrawerItemId(item.id)}
+                          aria-label={`Inspect ${item.label}`}
+                        >
+                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                          Inspect
+                        </Button>
                       </td>
                     </tr>
                   );

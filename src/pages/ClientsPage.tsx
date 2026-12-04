@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Search, Send, Upload } from 'lucide-react';
+import { ArrowUpDown, ExternalLink, Plus, Search, Send, Upload } from 'lucide-react';
 import type { Client } from '@/packages/core/schemas/outstanding';
 import { outstandingApi } from '@/packages/core/api-client/outstanding';
 import {
@@ -10,12 +10,15 @@ import {
   Input,
   Modal,
   SegmentedControl,
+  Select,
   StatusPill,
   TableRowSkeleton,
   useToast,
 } from '@/packages/ui';
 import { ImportCsvModal } from '@/src/components/ImportCsvModal';
 import { ShareLinkDialog } from '@/src/components/ShareLinkDialog';
+
+type ClientSortKey = 'outstanding_desc' | 'name_asc' | 'engagements_desc';
 
 function getClientInitials(name: string): string {
   return (
@@ -35,6 +38,7 @@ export function ClientsPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'archived'>('all');
   const [onlyOutstanding, setOnlyOutstanding] = useState(false);
+  const [sortBy, setSortBy] = useState<ClientSortKey>('outstanding_desc');
 
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [csvModalOpen, setCsvModalOpen] = useState(false);
@@ -73,6 +77,18 @@ export function ClientsPage() {
     }, 140);
     return () => window.clearTimeout(timer);
   }, [loadClients]);
+
+  const sortedClients = useMemo(() => {
+    const copy = [...clients];
+    if (sortBy === 'name_asc') {
+      copy.sort((a, b) => a.name.localeCompare(b.name));
+    } else if (sortBy === 'engagements_desc') {
+      copy.sort((a, b) => b.engagements_count - a.engagements_count || a.name.localeCompare(b.name));
+    } else {
+      copy.sort((a, b) => b.outstanding_count - a.outstanding_count || a.name.localeCompare(b.name));
+    }
+    return copy;
+  }, [clients, sortBy]);
 
   const handleCreateClient = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -119,14 +135,16 @@ export function ClientsPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Clients</h1>
+          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-slate-900">
+            Clients
+          </h1>
           <p className="mt-1 text-base sm:text-sm text-slate-600">
             Manage client records, outstanding item counts, and private upload links.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <Button variant="secondary" onClick={() => setCsvModalOpen(true)}>
             <Upload className="h-4 w-4" aria-hidden="true" />
             Import CSV
@@ -138,8 +156,8 @@ export function ClientsPage() {
         </div>
       </div>
 
-      {/* Filters Toolbar */}
-      <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3">
+      {/* Filters & Sort Toolbar */}
+      <div className="surface-card rounded-xl p-4 space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center gap-3">
           <div className="flex-1">
             <Input
@@ -173,13 +191,13 @@ export function ClientsPage() {
 
       {/* Content */}
       {loading ? (
-        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+        <div className="surface-card rounded-xl overflow-hidden">
           <TableRowSkeleton columns={5} />
           <TableRowSkeleton columns={5} />
           <TableRowSkeleton columns={5} />
           <TableRowSkeleton columns={5} />
         </div>
-      ) : clients.length === 0 ? (
+      ) : sortedClients.length === 0 ? (
         hasActiveFilters ? (
           <EmptyState
             title="No clients match these filters"
@@ -206,27 +224,58 @@ export function ClientsPage() {
         )
       ) : (
         <>
-          <div className="flex items-center justify-between text-xs text-slate-500 px-0.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 px-0.5">
             <span className="font-mono tabular-nums">
-              Showing {clients.length} {clients.length === 1 ? 'client' : 'clients'}
+              Showing {sortedClients.length} {sortedClients.length === 1 ? 'client' : 'clients'}
             </span>
+            <div className="flex items-center gap-2">
+              <ArrowUpDown className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+              <div className="w-44">
+                <Select
+                  aria-label="Sort clients"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as ClientSortKey)}
+                  options={[
+                    { value: 'outstanding_desc', label: 'Most outstanding' },
+                    { value: 'name_asc', label: 'Client name (A–Z)' },
+                    { value: 'engagements_desc', label: 'Most engagements' },
+                  ]}
+                  className="min-h-[34px] py-1 text-xs"
+                />
+              </div>
+            </div>
           </div>
 
           {/* Desktop Table */}
-          <div className="hidden md:block rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-x-auto">
+          <div className="hidden md:block surface-card rounded-xl overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-600">
-                  <th className="px-5 py-3">Client</th>
+                <tr className="border-b border-slate-200/85 bg-[#F7F8FA] text-xs font-medium text-slate-600">
+                  <th
+                    className="px-5 py-3"
+                    aria-sort={sortBy === 'name_asc' ? 'ascending' : 'none'}
+                  >
+                    Client
+                  </th>
                   <th className="px-5 py-3">Primary contact</th>
-                  <th className="px-5 py-3 text-right">Engagements</th>
-                  <th className="px-5 py-3 text-right">Outstanding</th>
+                  <th
+                    className="px-5 py-3 text-right"
+                    aria-sort={sortBy === 'engagements_desc' ? 'descending' : 'none'}
+                  >
+                    Engagements
+                  </th>
+                  <th
+                    className="px-5 py-3 text-right"
+                    aria-sort={sortBy === 'outstanding_desc' ? 'descending' : 'none'}
+                  >
+                    Outstanding
+                  </th>
                   <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Action</th>
+                  <th className="px-5 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
-                {clients.map((client) => (
+                {sortedClients.map((client) => (
                   <tr key={client.id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="px-5 py-3.5">
                       <Link
@@ -235,7 +284,7 @@ export function ClientsPage() {
                       >
                         <span
                           aria-hidden="true"
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 font-display text-xs font-semibold text-slate-700 group-hover:border-slate-300"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-[#F7F8FA] font-display text-xs font-semibold text-slate-700 group-hover:border-slate-300 group-hover:bg-white transition-colors"
                         >
                           {getClientInitials(client.name)}
                         </span>
@@ -266,14 +315,25 @@ export function ClientsPage() {
                       <StatusPill status={client.status} kind="client" />
                     </td>
                     <td className="px-5 py-3.5 text-right">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => setShareClient(client)}
-                      >
-                        <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                        Send upload link
-                      </Button>
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        {client.primary_upload_token && (
+                          <Link
+                            to={`/p/${client.primary_upload_token}`}
+                            aria-label={`Open client portal for ${client.name}`}
+                            className="inline-flex min-h-[34px] items-center justify-center rounded-lg px-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Link>
+                        )}
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setShareClient(client)}
+                        >
+                          <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                          Send upload link
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -283,16 +343,16 @@ export function ClientsPage() {
 
           {/* Mobile Card List (375px optimized) */}
           <div className="md:hidden space-y-3">
-            {clients.map((client) => (
+            {sortedClients.map((client) => (
               <div
                 key={client.id}
-                className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3.5"
+                className="surface-card rounded-xl p-4 space-y-3.5"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-3 min-w-0">
                     <span
                       aria-hidden="true"
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 font-display text-xs font-semibold text-slate-700"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-[#F7F8FA] font-display text-xs font-semibold text-slate-700"
                     >
                       {getClientInitials(client.name)}
                     </span>
