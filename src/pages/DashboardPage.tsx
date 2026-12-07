@@ -1,9 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, Plus, ArrowRight, CheckCircle2, Eye } from 'lucide-react';
-import type { DashboardSummary, RequestItem, TeamMember } from '@/packages/core/schemas/outstanding';
+import { Bell, Plus, ArrowRight, CheckCircle2, Eye, Repeat } from 'lucide-react';
+import type { DashboardSummary, RequestItem, Retainer, TeamMember } from '@/packages/core/schemas/outstanding';
 import { outstandingApi } from '@/packages/core/api-client/outstanding';
-import { formatAbsoluteDate, formatRelativeDue, formatTimeAgo } from '@/packages/core/utils/date';
+import {
+  formatAbsoluteDate,
+  formatCadenceShort,
+  formatCurrency,
+  formatRelativeDue,
+  formatTimeAgo,
+} from '@/packages/core/utils/date';
 import {
   Button,
   EmptyState,
@@ -17,6 +23,7 @@ import {
 import { useOrg } from '@/src/context/OrgContext';
 import { ItemDetailDrawer } from '@/src/components/ItemDetailDrawer';
 import { NewEngagementModal } from '@/src/components/NewEngagementModal';
+import { RetainerReminderDialog } from '@/src/components/RetainerReminderDialog';
 
 export function DashboardPage() {
   const { pushToast } = useToast();
@@ -28,6 +35,7 @@ export function DashboardPage() {
   const [newEngagementOpen, setNewEngagementOpen] = useState(false);
   const [drawerItemId, setDrawerItemId] = useState<string | null>(null);
   const [remindedIds, setRemindedIds] = useState<Set<string>>(new Set());
+  const [retainerReminderTarget, setRetainerReminderTarget] = useState<Retainer | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -69,6 +77,42 @@ export function DashboardPage() {
         tone: 'error',
         title: 'Reminder not sent',
         description: err instanceof Error ? err.message : 'Check your connection and try again.',
+      });
+    }
+  };
+
+  const handleRetainerRemind = async (retainer: Retainer) => {
+    try {
+      await outstandingApi.remindRetainer(retainer.id);
+      pushToast({
+        tone: 'success',
+        title: `Payment reminder sent to ${retainer.client_name}`,
+        description: `${formatCurrency(retainer.amount_cents, retainer.currency)}${formatCadenceShort(retainer.cadence)} — ${retainer.title}`,
+      });
+      void load();
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Payment reminder not sent',
+        description: err instanceof Error ? err.message : 'Please try again.',
+      });
+    }
+  };
+
+  const handleRetainerPaid = async (retainer: Retainer) => {
+    try {
+      const res = await outstandingApi.markRetainerPaid(retainer.id);
+      pushToast({
+        tone: 'success',
+        title: `Marked paid — ${retainer.client_name}`,
+        description: `Next due date advanced to ${formatAbsoluteDate(res.retainer.next_due_at)}.`,
+      });
+      void load();
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Could not record payment',
+        description: err instanceof Error ? err.message : 'Please try again.',
       });
     }
   };
@@ -142,20 +186,39 @@ export function DashboardPage() {
           <h1 className="mt-1 text-2xl sm:text-[28px] font-semibold tracking-tight text-slate-900">
             Practice overview
           </h1>
-          <p className="mt-1.5 text-base sm:text-sm text-slate-600 max-w-xl leading-relaxed">
+          <p className="mt-1.5 text-base sm:text-sm text-slate-600 max-w-2xl leading-relaxed">
             {data.needs_attention.length > 0 ? (
               <>
                 <span className="font-semibold text-slate-900 font-mono tabular-nums">
                   {data.needs_attention.length}
                 </span>{' '}
-                {data.needs_attention.length === 1 ? 'item is' : 'items are'} overdue past 3 days across{' '}
+                {data.needs_attention.length === 1 ? 'document is' : 'documents are'} overdue past 3 days across{' '}
                 <span className="font-semibold text-slate-900 font-mono tabular-nums">
                   {data.stats.clients_needing_attention}
                 </span>{' '}
-                {data.stats.clients_needing_attention === 1 ? 'client' : 'clients'}.
+                {data.stats.clients_needing_attention === 1 ? 'client' : 'clients'}
+                {data.stats.retainers_needing_reminder > 0 ? (
+                  <>
+                    , and{' '}
+                    <span className="font-semibold text-slate-900 font-mono tabular-nums">
+                      {data.stats.retainers_needing_reminder}
+                    </span>{' '}
+                    recurring {data.stats.retainers_needing_reminder === 1 ? 'retainer needs' : 'retainers need'} payment follow-up.
+                  </>
+                ) : (
+                  '.'
+                )}
+              </>
+            ) : data.stats.retainers_needing_reminder > 0 ? (
+              <>
+                All client document checklists are on track, with{' '}
+                <span className="font-semibold text-slate-900 font-mono tabular-nums">
+                  {data.stats.retainers_needing_reminder}
+                </span>{' '}
+                recurring {data.stats.retainers_needing_reminder === 1 ? 'retainer' : 'retainers'} due for a payment reminder.
               </>
             ) : (
-              'Every active client checklist is on track with zero overdue deliverables past 3 days.'
+              'Every active client checklist and recurring retainer is on schedule.'
             )}
           </p>
         </div>
@@ -231,100 +294,196 @@ export function DashboardPage() {
             </Link>
           </div>
 
-          {/* Needs Attention + Recent Activity */}
+          {/* Needs Attention + Recurring Revenue + Recent Activity */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Needs attention (>3d overdue sorted by due_at asc) */}
-            <section className="lg:col-span-7 surface-card rounded-xl overflow-hidden">
-              <div className="flex items-center justify-between gap-4 border-b border-slate-200/85 px-5 py-4">
-                <div>
-                  <h2 className="text-base font-semibold text-slate-900">Needs attention</h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Overdue by more than 3 days, oldest due date first
-                  </p>
+            <div className="lg:col-span-7 space-y-6">
+              {/* Needs attention (>3d overdue sorted by due_at asc) */}
+              <section className="surface-card rounded-xl overflow-hidden">
+                <div className="flex items-center justify-between gap-4 border-b border-slate-200/85 px-5 py-4">
+                  <div>
+                    <h2 className="text-base font-semibold text-slate-900">Needs attention</h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Documents overdue by more than 3 days, oldest due date first
+                    </p>
+                  </div>
+                  <Link
+                    to="/app/requests?due_range=overdue"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#1E3A5F] hover:underline whitespace-nowrap shrink-0"
+                  >
+                    All overdue
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
                 </div>
-                <Link
-                  to="/app/requests?due_range=overdue"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[#1E3A5F] hover:underline whitespace-nowrap shrink-0"
-                >
-                  All overdue
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-              </div>
 
-              {data.needs_attention.length === 0 ? (
-                <div className="px-5 py-12 text-center space-y-2">
-                  <CheckCircle2 className="mx-auto h-6 w-6 text-emerald-600" aria-hidden="true" />
-                  <p className="text-sm font-medium text-slate-900">Nothing overdue past 3 days</p>
-                  <p className="text-sm text-slate-500">
-                    All client deliverables are currently within schedule.
-                  </p>
-                </div>
-              ) : (
-                <ul className="divide-y divide-slate-100">
-                  {data.needs_attention.map((item) => {
-                    const due = formatRelativeDue(item.due_at);
-                    const wasReminded = remindedIds.has(item.id);
-                    return (
-                      <li
-                        key={item.id}
-                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 px-5 py-4 hover:bg-slate-50/75 transition-colors"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
+                {data.needs_attention.length === 0 ? (
+                  <div className="px-5 py-12 text-center space-y-2">
+                    <CheckCircle2 className="mx-auto h-6 w-6 text-emerald-600" aria-hidden="true" />
+                    <p className="text-sm font-medium text-slate-900">Nothing overdue past 3 days</p>
+                    <p className="text-sm text-slate-500">
+                      All client deliverables are currently within schedule.
+                    </p>
+                  </div>
+                ) : (
+                  <ul className="divide-y divide-slate-100">
+                    {data.needs_attention.map((item) => {
+                      const due = formatRelativeDue(item.due_at);
+                      const wasReminded = remindedIds.has(item.id);
+                      return (
+                        <li
+                          key={item.id}
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 px-5 py-4 hover:bg-slate-50/75 transition-colors"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Button
+                                variant="ghost"
+                                onClick={() => setDrawerItemId(item.id)}
+                                className="px-0 py-0 min-h-0 h-auto text-left whitespace-normal font-semibold text-base sm:text-sm text-slate-900 hover:bg-transparent hover:text-[#1E3A5F]"
+                              >
+                                {item.label}
+                              </Button>
+                              <StatusPill status={item.status} />
+                            </div>
+                            <p className="mt-1 text-sm sm:text-xs text-slate-600">
+                              <Link
+                                to={`/app/clients/${item.client_id}`}
+                                className="font-medium text-slate-700 hover:text-[#1E3A5F] hover:underline"
+                              >
+                                {item.client_name}
+                              </Link>
+                              <span aria-hidden="true"> · </span>
+                              <Link
+                                to={`/app/engagements/${item.engagement_id}`}
+                                className="hover:text-[#1E3A5F] hover:underline"
+                              >
+                                {item.engagement_name}
+                              </Link>
+                            </p>
+                            <p className="mt-1.5 text-xs font-mono tabular-nums text-red-700 font-medium">
+                              {due.label} · Due {formatAbsoluteDate(item.due_at)}
+                            </p>
+                          </div>
+
+                          <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
                             <Button
                               variant="ghost"
+                              size="sm"
                               onClick={() => setDrawerItemId(item.id)}
-                              className="px-0 py-0 min-h-0 h-auto text-left whitespace-normal font-semibold text-base sm:text-sm text-slate-900 hover:bg-transparent hover:text-[#1E3A5F]"
                             >
-                              {item.label}
+                              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                              Inspect
                             </Button>
-                            <StatusPill status={item.status} />
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              disabled={wasReminded}
+                              onClick={() => void handleQuickRemind(item)}
+                            >
+                              <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+                              {wasReminded ? 'Reminded' : 'Remind'}
+                            </Button>
                           </div>
-                          <p className="mt-1 text-sm sm:text-xs text-slate-600">
-                            <Link
-                              to={`/app/clients/${item.client_id}`}
-                              className="font-medium text-slate-700 hover:text-[#1E3A5F] hover:underline"
-                            >
-                              {item.client_name}
-                            </Link>
-                            <span aria-hidden="true"> · </span>
-                            <Link
-                              to={`/app/engagements/${item.engagement_id}`}
-                              className="hover:text-[#1E3A5F] hover:underline"
-                            >
-                              {item.engagement_name}
-                            </Link>
-                          </p>
-                          <p className="mt-1.5 text-xs font-mono tabular-nums text-red-700 font-medium">
-                            {due.label} · Due {formatAbsoluteDate(item.due_at)}
-                          </p>
-                        </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
 
-                        <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setDrawerItemId(item.id)}
-                          >
-                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                            Inspect
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            disabled={wasReminded}
-                            onClick={() => void handleQuickRemind(item)}
-                          >
-                            <Bell className="h-3.5 w-3.5" aria-hidden="true" />
-                            {wasReminded ? 'Reminded' : 'Remind'}
-                          </Button>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
+              {/* Recurring Revenue Retainers Due */}
+              <section className="surface-card rounded-xl overflow-hidden">
+                <div className="flex items-center justify-between gap-4 border-b border-slate-200/85 px-5 py-4">
+                  <div>
+                    <h2 className="text-base font-semibold text-slate-900">
+                      Recurring revenue reminders
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {formatCurrency(data.stats.monthly_recurring_cents, org?.currency ?? 'USD')}/mo active run-rate · Retainers due or overdue
+                    </p>
+                  </div>
+                  <Link
+                    to="/app/retainers"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#1E3A5F] hover:underline whitespace-nowrap shrink-0"
+                  >
+                    All retainers
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+
+                {data.retainer_alerts.length === 0 ? (
+                  <div className="px-5 py-10 text-center space-y-2">
+                    <Repeat className="mx-auto h-5 w-5 text-emerald-600" aria-hidden="true" />
+                    <p className="text-sm font-medium text-slate-900">
+                      All recurring retainers are current
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      No overdue or upcoming retainer invoices need a reminder right now.
+                    </p>
+                  </div>
+                ) : (
+                  <ul className="divide-y divide-slate-100">
+                    {data.retainer_alerts.map((retainer) => {
+                      const due = formatRelativeDue(retainer.next_due_at);
+                      return (
+                        <li
+                          key={retainer.id}
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 px-5 py-4 hover:bg-slate-50/75 transition-colors"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Link
+                                to={`/app/clients/${retainer.client_id}`}
+                                className="font-semibold text-base sm:text-sm text-slate-900 hover:text-[#1E3A5F] hover:underline"
+                              >
+                                {retainer.client_name}
+                              </Link>
+                              <StatusPill status={retainer.status} kind="retainer" />
+                            </div>
+                            <p className="mt-1 text-sm sm:text-xs text-slate-600">
+                              {retainer.title}
+                              <span aria-hidden="true"> · </span>
+                              <span className="font-mono tabular-nums font-semibold text-slate-800">
+                                {formatCurrency(retainer.amount_cents, retainer.currency)}
+                                {formatCadenceShort(retainer.cadence)}
+                              </span>
+                            </p>
+                            <p
+                              className={`mt-1.5 text-xs font-mono tabular-nums ${
+                                due.isOverdue ? 'text-red-700 font-medium' : 'text-slate-600'
+                              }`}
+                            >
+                              {due.label} · Due {formatAbsoluteDate(retainer.next_due_at)}
+                              {retainer.last_reminded_at
+                                ? ` · Reminded ${formatTimeAgo(retainer.last_reminded_at)}`
+                                : ''}
+                            </p>
+                          </div>
+
+                          <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => void handleRetainerPaid(retainer)}
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              Mark paid
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => setRetainerReminderTarget(retainer)}
+                            >
+                              <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+                              Remind
+                            </Button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+            </div>
 
             {/* Recent activity (last 10 audit_log entries as vertical timeline) */}
             <section className="lg:col-span-5 surface-card rounded-xl overflow-hidden">
@@ -372,6 +531,12 @@ export function DashboardPage() {
       <NewEngagementModal
         open={newEngagementOpen}
         onClose={() => setNewEngagementOpen(false)}
+      />
+
+      <RetainerReminderDialog
+        retainer={retainerReminderTarget}
+        onClose={() => setRetainerReminderTarget(null)}
+        onConfirmRemind={handleRetainerRemind}
       />
     </div>
   );

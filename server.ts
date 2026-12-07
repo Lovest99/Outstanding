@@ -3,8 +3,10 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { z } from 'zod';
 import {
+  BillingCadenceSchema,
   CreateClientInputSchema,
   CreateEngagementInputSchema,
+  CreateRetainerInputSchema,
   CsvImportRowPayloadSchema,
   OrgSettingsSchema,
   PublicUploadInputSchema,
@@ -13,6 +15,7 @@ import {
   TemplateItemSchema,
   type Attachment,
   type AuditLogEntry,
+  type BillingCadence,
   type Client,
   type Engagement,
   type ItemHistoryEvent,
@@ -20,6 +23,9 @@ import {
   type OrgSettings,
   type RequestItem,
   type RequestStatus,
+  type Retainer,
+  type RetainerStatus,
+  type RetainerSummary,
   type TeamMember,
   type Template,
 } from './packages/core/schemas/outstanding';
@@ -29,7 +35,9 @@ const __dirname = path.dirname(__filename);
 
 const NOW = new Date('2026-12-02T14:30:00.000Z').getTime();
 const daysOffset = (days: number) => new Date(NOW + days * 24 * 60 * 60 * 1000).toISOString();
+const daysFromLiveNow = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
 const hoursAgo = (hours: number) => new Date(NOW - hours * 60 * 60 * 1000).toISOString();
+const liveHoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
 
 function sanitizeFilename(raw: string): string {
   const base = raw.split(/[/\\]/).pop() ?? 'document';
@@ -370,6 +378,100 @@ let engagementRecords: EngagementRecord[] = [
     token_expires_at: daysOffset(-3),
     last_used_at: daysOffset(-12),
     created_at: daysOffset(-32),
+  },
+];
+
+interface RetainerRecord {
+  id: string;
+  client_id: string;
+  title: string;
+  cadence: BillingCadence;
+  amount_cents: number;
+  next_due_at: string;
+  reminders_paused: boolean;
+  auto_remind_days_before: number;
+  last_reminded_at: string | null;
+  last_paid_at: string | null;
+  reminder_count: number;
+  invoice_note: string;
+  created_at: string;
+}
+
+let retainerRecords: RetainerRecord[] = [
+  {
+    id: 'ret_meridian_cfo',
+    client_id: 'cli_meridian',
+    title: 'Fractional CFO & Tax Advisory Retainer',
+    cadence: 'monthly',
+    amount_cents: 480_000,
+    next_due_at: daysFromLiveNow(-6),
+    reminders_paused: false,
+    auto_remind_days_before: 3,
+    last_reminded_at: liveHoursAgo(42),
+    last_paid_at: daysFromLiveNow(-36),
+    reminder_count: 1,
+    invoice_note: 'ACH / Wire · INV-2026-1201 · Net 15',
+    created_at: daysOffset(-120),
+  },
+  {
+    id: 'ret_northstar_qtr',
+    client_id: 'cli_northstar',
+    title: 'Quarterly Practice Advisory & Close',
+    cadence: 'quarterly',
+    amount_cents: 360_000,
+    next_due_at: daysFromLiveNow(-2),
+    reminders_paused: false,
+    auto_remind_days_before: 5,
+    last_reminded_at: null,
+    last_paid_at: daysFromLiveNow(-92),
+    reminder_count: 0,
+    invoice_note: 'Invoice #NS-Q4-08 · ACH preferred',
+    created_at: daysOffset(-95),
+  },
+  {
+    id: 'ret_kestrel_oversight',
+    client_id: 'cli_kestrel',
+    title: 'Monthly Financial Oversight & Board Pack',
+    cadence: 'monthly',
+    amount_cents: 290_000,
+    next_due_at: daysFromLiveNow(2),
+    reminders_paused: false,
+    auto_remind_days_before: 3,
+    last_reminded_at: null,
+    last_paid_at: daysFromLiveNow(-28),
+    reminder_count: 0,
+    invoice_note: 'INV-2026-1204 · Auto-schedule due 10th',
+    created_at: daysOffset(-82),
+  },
+  {
+    id: 'ret_harbor_bookkeeping',
+    client_id: 'cli_harbor',
+    title: 'Monthly Bookkeeping & Inventory Advisory',
+    cadence: 'monthly',
+    amount_cents: 185_000,
+    next_due_at: daysFromLiveNow(4),
+    reminders_paused: true,
+    auto_remind_days_before: 3,
+    last_reminded_at: daysFromLiveNow(-15),
+    last_paid_at: daysFromLiveNow(-26),
+    reminder_count: 1,
+    invoice_note: 'Paused while inventory audit wraps up',
+    created_at: daysOffset(-64),
+  },
+  {
+    id: 'ret_meridian_governance',
+    client_id: 'cli_meridian',
+    title: 'Annual Entity Governance & Multi-State Filings',
+    cadence: 'annual',
+    amount_cents: 120_000,
+    next_due_at: daysFromLiveNow(42),
+    reminders_paused: false,
+    auto_remind_days_before: 14,
+    last_reminded_at: null,
+    last_paid_at: daysFromLiveNow(-323),
+    reminder_count: 0,
+    invoice_note: 'Annual corporate renewal retainer',
+    created_at: daysOffset(-120),
   },
 ];
 
@@ -859,6 +961,97 @@ function hydrateRequestItem(item: RequestItem): RequestItem {
   };
 }
 
+function computeRetainerStatus(record: RetainerRecord): RetainerStatus {
+  if (record.reminders_paused) return 'paused';
+  const nowMs = Date.now();
+  const dueMs = new Date(record.next_due_at).getTime();
+  const dayMs = 24 * 60 * 60 * 1000;
+  if (dueMs < nowMs) {
+    if (
+      record.last_reminded_at &&
+      nowMs - new Date(record.last_reminded_at).getTime() < 2 * dayMs &&
+      new Date(record.last_reminded_at).getTime() >= dueMs
+    ) {
+      return 'reminded';
+    }
+    return 'overdue';
+  }
+  if (dueMs - nowMs <= 7 * dayMs) {
+    if (
+      record.last_reminded_at &&
+      nowMs - new Date(record.last_reminded_at).getTime() < 3 * dayMs
+    ) {
+      return 'reminded';
+    }
+    return 'due';
+  }
+  return 'upcoming';
+}
+
+function enrichRetainer(record: RetainerRecord): Retainer {
+  const client = clientRecords.find((c) => c.id === record.client_id);
+  return {
+    ...record,
+    client_name: client?.name ?? 'Unknown Client',
+    client_contact_name: client?.contact_name ?? 'Primary Contact',
+    client_email: client?.email ?? '',
+    client_phone: client?.phone ?? '',
+    currency: orgSettings.currency,
+    status: computeRetainerStatus(record),
+  };
+}
+
+function normalizeMonthlyCents(amountCents: number, cadence: BillingCadence): number {
+  if (cadence === 'monthly') return amountCents;
+  if (cadence === 'quarterly') return Math.round(amountCents / 3);
+  return Math.round(amountCents / 12);
+}
+
+function buildRetainerSummary(list: Retainer[]): RetainerSummary {
+  let monthlyRecurringCents = 0;
+  let dueOrOverdueCents = 0;
+  let overdueCount = 0;
+  let dueSoonCount = 0;
+  let activeCount = 0;
+
+  for (const r of list) {
+    if (r.status !== 'paused') {
+      activeCount += 1;
+      monthlyRecurringCents += normalizeMonthlyCents(r.amount_cents, r.cadence);
+    }
+    if (r.status === 'overdue' || r.status === 'reminded') {
+      const isPastDue = new Date(r.next_due_at).getTime() < Date.now();
+      if (isPastDue || r.status === 'overdue') {
+        overdueCount += 1;
+        dueOrOverdueCents += r.amount_cents;
+      } else {
+        dueSoonCount += 1;
+        dueOrOverdueCents += r.amount_cents;
+      }
+    } else if (r.status === 'due') {
+      dueSoonCount += 1;
+      dueOrOverdueCents += r.amount_cents;
+    }
+  }
+
+  return {
+    monthly_recurring_cents: monthlyRecurringCents,
+    due_or_overdue_cents: dueOrOverdueCents,
+    overdue_count: overdueCount,
+    due_soon_count: dueSoonCount,
+    active_count: activeCount,
+  };
+}
+
+function advanceDueDate(isoDate: string, cadence: BillingCadence): string {
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return daysFromLiveNow(30);
+  if (cadence === 'monthly') date.setUTCMonth(date.getUTCMonth() + 1);
+  else if (cadence === 'quarterly') date.setUTCMonth(date.getUTCMonth() + 3);
+  else date.setUTCFullYear(date.getUTCFullYear() + 1);
+  return date.toISOString();
+}
+
 function pushAudit(entry: Omit<AuditLogEntry, 'id' | 'created_at'>): AuditLogEntry {
   const full: AuditLogEntry = {
     ...entry,
@@ -915,6 +1108,14 @@ async function createServer() {
       }
     }
 
+    const enrichedRetainers = retainerRecords
+      .map(enrichRetainer)
+      .sort((a, b) => new Date(a.next_due_at).getTime() - new Date(b.next_due_at).getTime());
+    const retainerSummary = buildRetainerSummary(enrichedRetainers);
+    const retainerAlerts = enrichedRetainers.filter(
+      (r) => !r.reminders_paused && (r.status === 'overdue' || r.status === 'due' || r.status === 'reminded')
+    );
+
     res.json({
       stats: {
         outstanding_items: outstandingItems.length,
@@ -922,9 +1123,13 @@ async function createServer() {
         clients_needing_attention: clientsNeedingAttention,
         uploads_this_week: uploadsThisWeek,
         uploads_trend_7d: 2,
+        monthly_recurring_cents: retainerSummary.monthly_recurring_cents,
+        retainers_needing_reminder: retainerAlerts.length,
+        due_retainer_cents: retainerSummary.due_or_overdue_cents,
       },
       has_engagements: engagementRecords.length > 0,
       needs_attention: needsAttention,
+      retainer_alerts: retainerAlerts,
       recent_activity: auditLog.slice(0, 10),
     });
   });
@@ -1063,15 +1268,44 @@ async function createServer() {
     const engagements = engagementRecords
       .filter((e) => e.client_id === record.id)
       .map((e) => enrichEngagement(e, false));
+    const retainers = retainerRecords
+      .filter((r) => r.client_id === record.id)
+      .map(enrichRetainer)
+      .sort((a, b) => new Date(a.next_due_at).getTime() - new Date(b.next_due_at).getTime());
     const activity = auditLog.filter((a) => a.client_id === record.id).slice(0, 20);
     res.json({
       client: enrichClient(record),
       engagements,
+      retainers,
       activity,
     });
   });
 
   // --- Engagements ---
+  app.get('/api/engagements', (req: Request, res: Response) => {
+    const search = String(req.query.search ?? '').trim().toLowerCase();
+    const status = String(req.query.status ?? 'all');
+    const clientId = String(req.query.client_id ?? 'all');
+
+    let list = engagementRecords.map((e) => enrichEngagement(e, false));
+    if (clientId !== 'all') {
+      list = list.filter((e) => e.client_id === clientId);
+    }
+    if (status !== 'all') {
+      list = list.filter((e) => e.status === status);
+    }
+    if (search) {
+      list = list.filter(
+        (e) =>
+          e.name.toLowerCase().includes(search) ||
+          e.client_name.toLowerCase().includes(search) ||
+          e.type.toLowerCase().includes(search) ||
+          e.period.toLowerCase().includes(search)
+      );
+    }
+    res.json(list);
+  });
+
   app.post('/api/engagements', (req: Request, res: Response) => {
     const parsed = CreateEngagementInputSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -1551,6 +1785,10 @@ async function createServer() {
         const completionRate =
           items.length > 0 ? Math.round((completed.length / items.length) * 100) : 0;
 
+        const clientMonthlyRecurringCents = retainerRecords
+          .filter((r) => r.client_id === client.id && !r.reminders_paused)
+          .reduce((sum, r) => sum + normalizeMonthlyCents(r.amount_cents, r.cadence), 0);
+
         return {
           client_id: client.id,
           client_name: client.name,
@@ -1560,8 +1798,11 @@ async function createServer() {
           avg_days_to_complete: avgDays,
           completion_rate: completionRate,
           completed_count: completed.length,
+          monthly_recurring_cents: clientMonthlyRecurringCents,
         };
       });
+
+    const retainerSummary = buildRetainerSummary(retainerRecords.map(enrichRetainer));
 
     return {
       avg_days_by_client: rows.map((r) => ({
@@ -1571,8 +1812,223 @@ async function createServer() {
         completed_count: r.completed_count,
       })),
       clients_by_outstanding: [...rows].sort((a, b) => b.outstanding_count - a.outstanding_count),
+      recurring_revenue: retainerSummary,
     };
   }
+
+  // --- Recurring Revenue Retainers ---
+  app.get('/api/retainers', (req: Request, res: Response) => {
+    const search = String(req.query.search ?? '').trim().toLowerCase();
+    const status = String(req.query.status ?? 'all');
+    const clientId = String(req.query.client_id ?? 'all');
+
+    const allEnriched = retainerRecords
+      .map(enrichRetainer)
+      .sort((a, b) => new Date(a.next_due_at).getTime() - new Date(b.next_due_at).getTime());
+
+    const summary = buildRetainerSummary(allEnriched);
+    let filtered = allEnriched;
+
+    if (clientId !== 'all') {
+      filtered = filtered.filter((r) => r.client_id === clientId);
+    }
+    if (status === 'needs_reminder') {
+      filtered = filtered.filter((r) => r.status === 'overdue' || r.status === 'due' || r.status === 'reminded');
+    } else if (status !== 'all') {
+      filtered = filtered.filter((r) => r.status === status);
+    }
+    if (search) {
+      filtered = filtered.filter(
+        (r) =>
+          r.title.toLowerCase().includes(search) ||
+          r.client_name.toLowerCase().includes(search) ||
+          r.invoice_note.toLowerCase().includes(search)
+      );
+    }
+
+    res.json({ retainers: filtered, summary });
+  });
+
+  app.post('/api/retainers', (req: Request, res: Response) => {
+    const parsed = CreateRetainerInputSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'Please check the recurring retainer details and try again.',
+        details: Object.fromEntries(
+          parsed.error.issues.map((i) => [String(i.path[0] ?? 'form'), i.message])
+        ),
+      });
+    }
+
+    const client = clientRecords.find((c) => c.id === parsed.data.client_id);
+    if (!client) {
+      return res.status(404).json({ error: 'Selected client could not be found.' });
+    }
+
+    const dueIso = new Date(parsed.data.next_due_at).toISOString();
+    const record: RetainerRecord = {
+      id: `ret_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      client_id: client.id,
+      title: parsed.data.title.trim(),
+      cadence: parsed.data.cadence,
+      amount_cents: parsed.data.amount_cents,
+      next_due_at: Number.isNaN(new Date(dueIso).getTime()) ? daysFromLiveNow(7) : dueIso,
+      reminders_paused: Boolean(parsed.data.reminders_paused),
+      auto_remind_days_before: parsed.data.auto_remind_days_before ?? 3,
+      last_reminded_at: null,
+      last_paid_at: null,
+      reminder_count: 0,
+      invoice_note: (parsed.data.invoice_note ?? '').trim(),
+      created_at: new Date().toISOString(),
+    };
+    retainerRecords = [record, ...retainerRecords];
+
+    pushAudit({
+      client_id: client.id,
+      engagement_id: null,
+      actor: 'Hannah Lindholm',
+      action: 'created_retainer',
+      target: record.title,
+      humanized: `Added recurring retainer "${record.title}" for ${client.name}`,
+    });
+
+    res.status(201).json(enrichRetainer(record));
+  });
+
+  app.patch('/api/retainers/:id', (req: Request, res: Response) => {
+    const record = retainerRecords.find((r) => r.id === req.params.id);
+    if (!record) return res.status(404).json({ error: 'Retainer schedule not found.' });
+
+    const schema = z.object({
+      title: z.string().min(1).optional(),
+      cadence: BillingCadenceSchema.optional(),
+      amount_cents: z.number().int().positive().optional(),
+      next_due_at: z.string().min(1).optional(),
+      reminders_paused: z.boolean().optional(),
+      auto_remind_days_before: z.number().int().min(0).max(30).optional(),
+      invoice_note: z.string().max(300).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Check the retainer details and try again.' });
+    }
+
+    if (parsed.data.title !== undefined) record.title = parsed.data.title.trim();
+    if (parsed.data.cadence !== undefined) record.cadence = parsed.data.cadence;
+    if (parsed.data.amount_cents !== undefined) record.amount_cents = parsed.data.amount_cents;
+    if (parsed.data.next_due_at !== undefined) {
+      const dt = new Date(parsed.data.next_due_at);
+      if (!Number.isNaN(dt.getTime())) record.next_due_at = dt.toISOString();
+    }
+    if (parsed.data.auto_remind_days_before !== undefined) {
+      record.auto_remind_days_before = parsed.data.auto_remind_days_before;
+    }
+    if (parsed.data.invoice_note !== undefined) record.invoice_note = parsed.data.invoice_note.trim();
+
+    if (parsed.data.reminders_paused !== undefined && parsed.data.reminders_paused !== record.reminders_paused) {
+      record.reminders_paused = parsed.data.reminders_paused;
+      const client = clientRecords.find((c) => c.id === record.client_id);
+      pushAudit({
+        client_id: record.client_id,
+        engagement_id: null,
+        actor: 'Hannah Lindholm',
+        action: record.reminders_paused ? 'paused_retainer_reminders' : 'resumed_retainer_reminders',
+        target: record.title,
+        humanized: `${record.reminders_paused ? 'Paused' : 'Resumed'} billing reminders for ${client?.name ?? 'client'} (${record.title})`,
+      });
+    }
+
+    res.json(enrichRetainer(record));
+  });
+
+  app.post('/api/retainers/:id/remind', (req: Request, res: Response) => {
+    const record = retainerRecords.find((r) => r.id === req.params.id);
+    if (!record) return res.status(404).json({ error: 'Retainer schedule not found.' });
+    const client = clientRecords.find((c) => c.id === record.client_id);
+
+    record.last_reminded_at = new Date().toISOString();
+    record.reminder_count += 1;
+
+    const audit = pushAudit({
+      client_id: record.client_id,
+      engagement_id: null,
+      actor: 'Hannah Lindholm',
+      action: 'reminded_retainer',
+      target: record.title,
+      humanized: `Sent recurring payment reminder to ${client?.name ?? 'client'} for ${record.title}`,
+    });
+
+    res.json({ sent_at: audit.created_at, retainer: enrichRetainer(record), audit });
+  });
+
+  app.post('/api/retainers/:id/mark-paid', (req: Request, res: Response) => {
+    const record = retainerRecords.find((r) => r.id === req.params.id);
+    if (!record) return res.status(404).json({ error: 'Retainer schedule not found.' });
+    const client = clientRecords.find((c) => c.id === record.client_id);
+
+    record.last_paid_at = new Date().toISOString();
+    record.next_due_at = advanceDueDate(record.next_due_at, record.cadence);
+
+    const audit = pushAudit({
+      client_id: record.client_id,
+      engagement_id: null,
+      actor: 'Hannah Lindholm',
+      action: 'retainer_paid',
+      target: record.title,
+      humanized: `Recorded payment for ${client?.name ?? 'client'} — ${record.title}`,
+    });
+
+    res.json({ retainer: enrichRetainer(record), audit });
+  });
+
+  app.post('/api/retainers/bulk', (req: Request, res: Response) => {
+    const schema = z.object({
+      retainer_ids: z.array(z.string()).min(1),
+      action: z.enum(['remind', 'pause', 'resume']),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Select at least one retainer schedule.' });
+    }
+
+    const updated: Retainer[] = [];
+    for (const id of parsed.data.retainer_ids) {
+      const record = retainerRecords.find((r) => r.id === id);
+      if (!record) continue;
+      if (parsed.data.action === 'remind') {
+        record.last_reminded_at = new Date().toISOString();
+        record.reminder_count += 1;
+      } else if (parsed.data.action === 'pause') {
+        record.reminders_paused = true;
+      } else if (parsed.data.action === 'resume') {
+        record.reminders_paused = false;
+      }
+      updated.push(enrichRetainer(record));
+    }
+
+    pushAudit({
+      client_id: null,
+      engagement_id: null,
+      actor: 'Hannah Lindholm',
+      action: `bulk_retainer_${parsed.data.action}`,
+      target: `${updated.length} retainers`,
+      humanized:
+        parsed.data.action === 'remind'
+          ? `Sent recurring payment reminders for ${updated.length} retainers`
+          : parsed.data.action === 'pause'
+          ? `Paused billing reminders for ${updated.length} retainers`
+          : `Resumed billing reminders for ${updated.length} retainers`,
+    });
+
+    res.json({ updated });
+  });
+
+  app.delete('/api/retainers/:id', (req: Request, res: Response) => {
+    const idx = retainerRecords.findIndex((r) => r.id === req.params.id);
+    if (idx < 0) return res.status(404).json({ error: 'Retainer schedule not found.' });
+    retainerRecords.splice(idx, 1);
+    res.status(204).end();
+  });
 
   app.get('/api/reports', (_req: Request, res: Response) => {
     res.json(buildReportsData());

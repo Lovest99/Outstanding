@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, FileStack, LayoutDashboard, Search, Users, BarChart3, Settings, KanbanSquare, ExternalLink } from 'lucide-react';
+import { ArrowRight, Briefcase, FileStack, LayoutDashboard, Repeat, Search, Users, BarChart3, Settings, KanbanSquare, ExternalLink } from 'lucide-react';
 import type { Client, Template } from '@/packages/core/schemas/outstanding';
 import { outstandingApi } from '@/packages/core/api-client/outstanding';
 import { Button, Input, cn } from '@/packages/ui';
@@ -15,11 +15,13 @@ interface CommandItem {
 }
 
 const STATIC_NAV_COMMANDS: CommandItem[] = [
-  { id: 'nav-dashboard', group: 'Navigation', label: 'Dashboard', meta: 'Overview & overdue items', to: '/app', icon: LayoutDashboard },
+  { id: 'nav-dashboard', group: 'Navigation', label: 'Dashboard', meta: 'Overview, overdue items & retainers', to: '/app', icon: LayoutDashboard },
   { id: 'nav-clients', group: 'Navigation', label: 'Clients', meta: 'Directory & CSV import', to: '/app/clients', icon: Users },
+  { id: 'nav-engagements', group: 'Navigation', label: 'Engagements', meta: 'All active checklists & portal links', to: '/app/engagements', icon: Briefcase },
   { id: 'nav-requests', group: 'Navigation', label: 'Requests', meta: 'Kanban board & bulk actions', to: '/app/requests', icon: KanbanSquare },
+  { id: 'nav-retainers', group: 'Navigation', label: 'Recurring revenue', meta: 'Retainer billing & payment reminders', to: '/app/retainers', icon: Repeat },
   { id: 'nav-templates', group: 'Navigation', label: 'Templates', meta: 'Reusable document checklists', to: '/app/templates', icon: FileStack },
-  { id: 'nav-reports', group: 'Navigation', label: 'Reports', meta: 'Turnaround metrics & exports', to: '/app/reports', icon: BarChart3 },
+  { id: 'nav-reports', group: 'Navigation', label: 'Reports', meta: 'Turnaround metrics, MRR & exports', to: '/app/reports', icon: BarChart3 },
   { id: 'nav-settings', group: 'Navigation', label: 'Settings', meta: 'Branding, team & reminders', to: '/app/settings', icon: Settings },
   { id: 'nav-portal', group: 'Navigation', label: 'Preview Client Portal', meta: 'Meridian Logistics LLC', to: '/p/alder-meridian-fy26-9x2k', icon: ExternalLink },
 ];

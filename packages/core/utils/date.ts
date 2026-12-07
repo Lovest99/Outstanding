@@ -57,3 +57,23 @@ export function formatBytes(bytes: number): string {
   if (kb < 1024) return `${Math.round(kb)} KB`;
   return `${(kb / 1024).toFixed(2)} MB`;
 }
+
+export function formatCurrency(cents: number, currency = 'USD'): string {
+  const amount = cents / 100;
+  try {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: currency || 'USD',
+      maximumFractionDigits: cents % 100 === 0 ? 0 : 2,
+    }).format(amount);
+  } catch {
+    return `$${amount.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+  }
+}
+
+export function formatCadenceShort(cadence: 'monthly' | 'quarterly' | 'annual'): string {
+  if (cadence === 'monthly') return '/mo';
+  if (cadence === 'quarterly') return '/qtr';
+  return '/yr';
+}
+

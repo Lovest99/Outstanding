@@ -3,14 +3,18 @@ import { Link, Outlet, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   Users,
+  Briefcase,
   KanbanSquare,
+  Repeat,
   FileStack,
   BarChart3,
   Settings,
   ExternalLink,
   Search,
+  LayoutGrid,
+  ChevronRight,
 } from 'lucide-react';
-import { Button, OrgLogo, cn } from '@/packages/ui';
+import { Button, Modal, OrgLogo, cn } from '@/packages/ui';
 import { useOrg } from '@/src/context/OrgContext';
 import { CommandPalette } from '@/src/components/CommandPalette';
 
@@ -25,13 +29,27 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { to: '/app', label: 'Dashboard', mobileLabel: 'Home', icon: LayoutDashboard, matchExact: true },
   { to: '/app/clients', label: 'Clients', mobileLabel: 'Clients', icon: Users },
+  { to: '/app/engagements', label: 'Engagements', mobileLabel: 'Engagements', icon: Briefcase },
   { to: '/app/requests', label: 'Requests', mobileLabel: 'Requests', icon: KanbanSquare },
+  { to: '/app/retainers', label: 'Retainers', mobileLabel: 'Retainers', icon: Repeat },
   { to: '/app/templates', label: 'Templates', mobileLabel: 'Templates', icon: FileStack },
   { to: '/app/reports', label: 'Reports', mobileLabel: 'Reports', icon: BarChart3 },
   { to: '/app/settings', label: 'Settings', mobileLabel: 'Settings', icon: Settings },
 ];
 
-const MOBILE_TABS = NAV_ITEMS.slice(0, 5);
+const MOBILE_PRIMARY_TABS: NavItem[] = [
+  NAV_ITEMS[0], // Home
+  NAV_ITEMS[1], // Clients
+  NAV_ITEMS[3], // Requests
+  NAV_ITEMS[4], // Retainers
+];
+
+const MOBILE_MORE_ITEMS: NavItem[] = [
+  NAV_ITEMS[2], // Engagements
+  NAV_ITEMS[5], // Templates
+  NAV_ITEMS[6], // Reports
+  NAV_ITEMS[7], // Settings
+];
 
 function OutstandingMark() {
   return (
@@ -57,9 +75,11 @@ function getBreadcrumbTrail(pathname: string): Array<{ label: string; to?: strin
   }
   if (pathname.startsWith('/app/clients')) return [{ label: 'Clients' }];
   if (pathname.startsWith('/app/engagements/')) {
-    return [{ label: 'Clients', to: '/app/clients' }, { label: 'Engagement checklist' }];
+    return [{ label: 'Engagements', to: '/app/engagements' }, { label: 'Engagement checklist' }];
   }
+  if (pathname.startsWith('/app/engagements')) return [{ label: 'Engagements' }];
   if (pathname.startsWith('/app/requests')) return [{ label: 'Requests' }];
+  if (pathname.startsWith('/app/retainers')) return [{ label: 'Recurring revenue' }];
   if (pathname.startsWith('/app/templates/')) {
     return [{ label: 'Templates', to: '/app/templates' }, { label: 'Template editor' }];
   }
@@ -73,6 +93,7 @@ export function DashboardShell() {
   const location = useLocation();
   const { org } = useOrg();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -92,7 +113,12 @@ export function DashboardShell() {
     return location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
   };
 
+  const isMoreActive = MOBILE_MORE_ITEMS.some((item) => isActive(item));
   const breadcrumbs = getBreadcrumbTrail(location.pathname);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [location.pathname]);
 
   return (
     <div className="min-h-screen bg-[#F7F8FA] text-slate-900 flex">
@@ -270,7 +296,7 @@ export function DashboardShell() {
         className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200/90 bg-white/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
       >
         <div className="grid grid-cols-5 h-[58px]">
-          {MOBILE_TABS.map((item) => {
+          {MOBILE_PRIMARY_TABS.map((item) => {
             const Icon = item.icon;
             const active = isActive(item);
             return (
@@ -294,8 +320,81 @@ export function DashboardShell() {
               </Link>
             );
           })}
+
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label="More workspace views"
+            aria-expanded={mobileMenuOpen}
+            className={cn(
+              'relative h-full w-full rounded-none flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 py-0 text-[11px] font-medium hover:bg-transparent',
+              isMoreActive || mobileMenuOpen ? 'text-[#1E3A5F]' : 'text-slate-500 hover:text-slate-900'
+            )}
+          >
+            {isMoreActive && (
+              <span
+                className="absolute top-0 inset-x-4 h-0.5 rounded-b-full bg-[#1E3A5F]"
+                aria-hidden="true"
+              />
+            )}
+            <LayoutGrid className="h-5 w-5" aria-hidden="true" />
+            <span>More</span>
+          </Button>
         </div>
       </nav>
+
+      {/* Mobile More Menu Sheet */}
+      <Modal
+        open={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
+        title="Workspace views"
+        description={org?.name ?? 'Alder & Reid Advisory'}
+        size="sm"
+      >
+        <div className="space-y-1.5 pb-2">
+          {MOBILE_MORE_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = isActive(item);
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                onClick={() => setMobileMenuOpen(false)}
+                className={cn(
+                  'flex items-center justify-between gap-3 rounded-lg px-3.5 py-3 min-h-[44px] text-sm font-medium transition-colors',
+                  active
+                    ? 'bg-[#1E3A5F] text-white'
+                    : 'bg-slate-50/70 text-slate-800 hover:bg-slate-100'
+                )}
+              >
+                <span className="flex items-center gap-3">
+                  <Icon
+                    className={cn('h-4 w-4', active ? 'text-white' : 'text-slate-500')}
+                    aria-hidden="true"
+                  />
+                  <span>{item.label}</span>
+                </span>
+                <ChevronRight
+                  className={cn('h-4 w-4', active ? 'text-white/80' : 'text-slate-400')}
+                  aria-hidden="true"
+                />
+              </Link>
+            );
+          })}
+
+          <div className="pt-2 mt-2 border-t border-slate-200/80">
+            <Link
+              to="/p/alder-meridian-fy26-9x2k"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3.5 py-3 min-h-[44px] text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+            >
+              <span>Preview client portal</span>
+              <ExternalLink className="h-4 w-4 text-slate-400" aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
+      </Modal>
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>

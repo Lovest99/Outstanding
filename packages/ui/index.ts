@@ -15,7 +15,7 @@ export {
   type SwitchProps,
   type FilePickerButtonProps,
 } from './Input';
-export { StatusPill, REQUEST_STATUS_META, type StatusPillProps } from './StatusPill';
+export { StatusPill, REQUEST_STATUS_META, RETAINER_STATUS_META, type StatusPillProps } from './StatusPill';
 export { StatCard, type StatCardProps } from './StatCard';
 export { Skeleton, StatCardSkeleton, TableRowSkeleton, CardSkeleton } from './Skeleton';
 export { EmptyState, type EmptyStateProps } from './EmptyState';

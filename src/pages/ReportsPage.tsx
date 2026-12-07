@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Download } from 'lucide-react';
+import { ArrowRight, Download } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -14,6 +14,8 @@ import {
 } from 'recharts';
 import type { ReportsData } from '@/packages/core/schemas/outstanding';
 import { outstandingApi } from '@/packages/core/api-client/outstanding';
+import { formatCurrency } from '@/packages/core/utils/date';
+import { useOrg } from '@/src/context/OrgContext';
 import {
   Button,
   EmptyState,
@@ -57,11 +59,13 @@ function TurnaroundTooltip({ active, payload }: TurnaroundTooltipProps) {
 }
 
 export function ReportsPage() {
+  const { org } = useOrg();
   const { pushToast } = useToast();
   const [data, setData] = useState<ReportsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [hoveredBarIndex, setHoveredBarIndex] = useState<number | null>(null);
+  const currency = org?.currency ?? 'USD';
 
   useEffect(() => {
     let active = true;
@@ -109,7 +113,8 @@ export function ReportsPage() {
             <Skeleton className="h-10 w-28" />
           </div>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <StatCardSkeleton />
           <StatCardSkeleton />
           <StatCardSkeleton />
           <StatCardSkeleton />
@@ -153,6 +158,15 @@ export function ReportsPage() {
       ? Math.round(rows.reduce((sum, r) => sum + r.completion_rate, 0) / rows.length)
       : 0;
 
+  const recurring = data.recurring_revenue ?? {
+    monthly_recurring_cents: 0,
+    due_or_overdue_cents: 0,
+    overdue_count: 0,
+    due_soon_count: 0,
+    active_count: 0,
+  };
+  const retainersNeedingFollowup = recurring.overdue_count + recurring.due_soon_count;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
@@ -161,7 +175,7 @@ export function ReportsPage() {
             Reports
           </h1>
           <p className="mt-1 text-base sm:text-sm text-slate-600">
-            Turnaround speed and outstanding workload broken down by client.
+            Turnaround speed, outstanding workload, and recurring retainer revenue by client.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -184,7 +198,7 @@ export function ReportsPage() {
       ) : (
         <>
           {/* Executive KPI Summary Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard
               label="Avg turnaround"
               value={`${avgTurnaround}d`}
@@ -201,6 +215,17 @@ export function ReportsPage() {
               label="Avg completion rate"
               value={`${avgCompletion}%`}
               detail="Mean checklist completion across active clients"
+            />
+            <StatCard
+              label="Monthly recurring"
+              value={formatCurrency(recurring.monthly_recurring_cents, currency)}
+              trend={
+                retainersNeedingFollowup > 0
+                  ? `${formatCurrency(recurring.due_or_overdue_cents, currency)} due`
+                  : 'All current'
+              }
+              trendTone={recurring.overdue_count > 0 ? 'negative' : 'neutral'}
+              detail={`${recurring.active_count} active retainer${recurring.active_count === 1 ? '' : 's'}`}
             />
           </div>
 
@@ -284,10 +309,17 @@ export function ReportsPage() {
 
           {/* Desktop Table: Clients by outstanding count */}
           <section className="hidden md:block surface-card overflow-hidden">
-            <div className="border-b border-slate-200/80 px-5 py-4">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200/80 px-5 py-4">
               <h2 className="text-base font-semibold text-slate-900">
                 Clients by outstanding count
               </h2>
+              <Link
+                to="/app/retainers"
+                className="inline-flex items-center gap-1 text-xs font-medium text-[#1E3A5F] hover:underline"
+              >
+                Manage retainers
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
             </div>
 
             <div className="overflow-x-auto">
@@ -296,6 +328,7 @@ export function ReportsPage() {
                   <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-600">
                     <th className="px-5 py-3">Client</th>
                     <th className="px-5 py-3 text-right">Active engagements</th>
+                    <th className="px-5 py-3 text-right">Monthly retainer</th>
                     <th className="px-5 py-3 text-right">Outstanding</th>
                     <th className="px-5 py-3 text-right">Overdue</th>
                     <th className="px-5 py-3 text-right">Avg days</th>
@@ -315,6 +348,11 @@ export function ReportsPage() {
                       </td>
                       <td className="px-5 py-3.5 text-right font-mono tabular-nums text-slate-700">
                         {row.active_engagements}
+                      </td>
+                      <td className="px-5 py-3.5 text-right font-mono tabular-nums text-slate-700">
+                        {(row.monthly_recurring_cents ?? 0) > 0
+                          ? formatCurrency(row.monthly_recurring_cents ?? 0, currency)
+                          : '—'}
                       </td>
                       <td className="px-5 py-3.5 text-right font-mono tabular-nums font-semibold text-slate-900">
                         {row.outstanding_count}
@@ -353,9 +391,18 @@ export function ReportsPage() {
 
           {/* Mobile Stacked Client Cards (375px optimized) */}
           <section className="md:hidden space-y-3">
-            <h2 className="text-base font-semibold text-slate-900 px-0.5">
-              Clients by outstanding count
-            </h2>
+            <div className="flex items-center justify-between px-0.5">
+              <h2 className="text-base font-semibold text-slate-900">
+                Clients by outstanding count
+              </h2>
+              <Link
+                to="/app/retainers"
+                className="inline-flex items-center gap-1 text-xs font-medium text-[#1E3A5F] hover:underline"
+              >
+                Retainers
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </div>
             {rows.map((row) => (
               <Link
                 key={row.client_id}
@@ -370,6 +417,12 @@ export function ReportsPage() {
                 </div>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono tabular-nums text-slate-600">
                   <span>{row.active_engagements} active</span>
+                  {(row.monthly_recurring_cents ?? 0) > 0 && (
+                    <>
+                      <span aria-hidden="true" className="text-slate-300">·</span>
+                      <span>{formatCurrency(row.monthly_recurring_cents ?? 0, currency)}/mo</span>
+                    </>
+                  )}
                   <span aria-hidden="true" className="text-slate-300">·</span>
                   <span className={row.overdue_count > 0 ? 'text-red-700 font-medium' : ''}>
                     {row.overdue_count} overdue

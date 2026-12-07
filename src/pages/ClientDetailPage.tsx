@@ -1,9 +1,24 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ExternalLink, Plus, Send } from 'lucide-react';
-import type { ClientDetail } from '@/packages/core/schemas/outstanding';
+import {
+  ArrowLeft,
+  Bell,
+  CheckCircle2,
+  ExternalLink,
+  PauseCircle,
+  PlayCircle,
+  Plus,
+  Send,
+} from 'lucide-react';
+import type { ClientDetail, Retainer } from '@/packages/core/schemas/outstanding';
 import { outstandingApi } from '@/packages/core/api-client/outstanding';
-import { formatTimeAgo } from '@/packages/core/utils/date';
+import {
+  formatAbsoluteDate,
+  formatCadenceShort,
+  formatCurrency,
+  formatRelativeDue,
+  formatTimeAgo,
+} from '@/packages/core/utils/date';
 import {
   Button,
   CardSkeleton,
@@ -11,17 +26,26 @@ import {
   ProgressBar,
   Skeleton,
   StatusPill,
+  useToast,
 } from '@/packages/ui';
+import { useOrg } from '@/src/context/OrgContext';
 import { NewEngagementModal } from '@/src/components/NewEngagementModal';
+import { NewRetainerModal } from '@/src/components/NewRetainerModal';
+import { RetainerReminderDialog } from '@/src/components/RetainerReminderDialog';
 import { ShareLinkDialog } from '@/src/components/ShareLinkDialog';
 
 export function ClientDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const { pushToast } = useToast();
+  const { org } = useOrg();
+
   const [detail, setDetail] = useState<ClientDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [newEngagementOpen, setNewEngagementOpen] = useState(false);
+  const [newRetainerOpen, setNewRetainerOpen] = useState(false);
+  const [reminderTarget, setReminderTarget] = useState<Retainer | null>(null);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -78,9 +102,70 @@ export function ClientDetailPage() {
     );
   }
 
-  const { client, engagements, activity } = detail;
+  const { client, engagements, retainers, activity } = detail;
   const totalCompleted = engagements.reduce((sum, e) => sum + e.completed_items, 0);
   const totalOpen = engagements.reduce((sum, e) => sum + e.outstanding_items, 0);
+  const monthlyRecurringCents = retainers
+    .filter((r) => !r.reminders_paused)
+    .reduce((sum, r) => {
+      if (r.cadence === 'monthly') return sum + r.amount_cents;
+      if (r.cadence === 'quarterly') return sum + Math.round(r.amount_cents / 3);
+      return sum + Math.round(r.amount_cents / 12);
+    }, 0);
+
+  const handleRetainerRemind = async (retainer: Retainer) => {
+    try {
+      await outstandingApi.remindRetainer(retainer.id);
+      pushToast({
+        tone: 'success',
+        title: `Payment reminder sent to ${retainer.client_name}`,
+        description: retainer.title,
+      });
+      void load();
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Reminder failed',
+        description: err instanceof Error ? err.message : 'Please try again.',
+      });
+    }
+  };
+
+  const handleMarkRetainerPaid = async (retainer: Retainer) => {
+    try {
+      const res = await outstandingApi.markRetainerPaid(retainer.id);
+      pushToast({
+        tone: 'success',
+        title: 'Retainer marked paid',
+        description: `Next cycle scheduled for ${formatAbsoluteDate(res.retainer.next_due_at)}.`,
+      });
+      void load();
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Could not record payment',
+        description: err instanceof Error ? err.message : 'Please try again.',
+      });
+    }
+  };
+
+  const handleToggleRetainerPause = async (retainer: Retainer) => {
+    const nextPaused = !retainer.reminders_paused;
+    try {
+      await outstandingApi.updateRetainer(retainer.id, { reminders_paused: nextPaused });
+      pushToast({
+        tone: 'success',
+        title: nextPaused ? 'Billing reminders paused' : 'Billing reminders resumed',
+      });
+      void load();
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Update failed',
+        description: err instanceof Error ? err.message : 'Please try again.',
+      });
+    }
+  };
 
   return (
     <div className="space-y-7">
@@ -146,14 +231,14 @@ export function ClientDetailPage() {
       </div>
 
       {/* Compact Client Summary Strip */}
-      <div className="surface-card grid grid-cols-3 divide-x divide-slate-200/85 rounded-xl">
+      <div className="surface-card grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/85 rounded-xl">
         <div className="px-4 sm:px-5 py-3.5">
           <p className="text-xs text-slate-500">Engagements</p>
           <p className="mt-1 text-xl font-semibold font-mono tabular-nums text-slate-900">
             {engagements.length}
           </p>
         </div>
-        <div className="px-4 sm:px-5 py-3.5">
+        <div className="px-4 sm:px-5 py-3.5 border-l border-slate-200/85 sm:border-l-0">
           <p className="text-xs text-slate-500">Outstanding</p>
           <p className="mt-1 text-xl font-semibold font-mono tabular-nums text-slate-900">
             {totalOpen}
@@ -165,62 +250,174 @@ export function ClientDetailPage() {
             {totalCompleted}
           </p>
         </div>
+        <div className="px-4 sm:px-5 py-3.5 border-l border-slate-200/85 sm:border-l-0">
+          <p className="text-xs text-slate-500">Monthly retainer</p>
+          <p className="mt-1 text-xl font-semibold font-mono tabular-nums text-slate-900">
+            {formatCurrency(monthlyRecurringCents, org?.currency ?? 'USD')}
+          </p>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Engagements List */}
-        <section className="lg:col-span-7 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-slate-900">
-              Engagements ({engagements.length})
-            </h2>
-          </div>
-
-          {engagements.length === 0 ? (
-            <EmptyState
-              title="No engagements for this client yet"
-              description="Start an engagement to request documents and generate a client upload link."
-              ctaLabel="Add engagement"
-              onCtaClick={() => setNewEngagementOpen(true)}
-            />
-          ) : (
-            <div className="space-y-3">
-              {engagements.map((eng) => (
-                <Link
-                  key={eng.id}
-                  to={`/app/engagements/${eng.id}`}
-                  className="surface-card-interactive block rounded-xl p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-base font-semibold text-slate-900">{eng.name}</h3>
-                      <p className="mt-0.5 text-sm text-slate-500">
-                        {eng.type} · {eng.period}
-                        {eng.last_used_at && (
-                          <>
-                            <span aria-hidden="true"> · </span>
-                            <span className="font-mono text-xs text-slate-400">
-                              Portal visited {formatTimeAgo(eng.last_used_at)}
-                            </span>
-                          </>
-                        )}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-mono tabular-nums text-slate-600">
-                        {eng.outstanding_items} outstanding
-                      </span>
-                      <StatusPill status={eng.status} kind="engagement" />
-                    </div>
-                  </div>
-                  <div className="mt-4">
-                    <ProgressBar completed={eng.completed_items} total={eng.total_items} />
-                  </div>
-                </Link>
-              ))}
+        <div className="lg:col-span-7 space-y-6">
+          {/* Engagements List */}
+          <section className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold text-slate-900">
+                Engagements ({engagements.length})
+              </h2>
             </div>
-          )}
-        </section>
+
+            {engagements.length === 0 ? (
+              <EmptyState
+                title="No engagements for this client yet"
+                description="Start an engagement to request documents and generate a client upload link."
+                ctaLabel="Add engagement"
+                onCtaClick={() => setNewEngagementOpen(true)}
+              />
+            ) : (
+              <div className="space-y-3">
+                {engagements.map((eng) => (
+                  <Link
+                    key={eng.id}
+                    to={`/app/engagements/${eng.id}`}
+                    className="surface-card-interactive block rounded-xl p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-base font-semibold text-slate-900">{eng.name}</h3>
+                        <p className="mt-0.5 text-sm text-slate-500">
+                          {eng.type} · {eng.period}
+                          {eng.last_used_at && (
+                            <>
+                              <span aria-hidden="true"> · </span>
+                              <span className="font-mono text-xs text-slate-400">
+                                Portal visited {formatTimeAgo(eng.last_used_at)}
+                              </span>
+                            </>
+                          )}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-mono tabular-nums text-slate-600">
+                          {eng.outstanding_items} outstanding
+                        </span>
+                        <StatusPill status={eng.status} kind="engagement" />
+                      </div>
+                    </div>
+                    <div className="mt-4">
+                      <ProgressBar completed={eng.completed_items} total={eng.total_items} />
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Recurring Revenue Retainers */}
+          <section className="space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Recurring retainers ({retainers.length})
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Scheduled advisory fees and payment reminder cadence
+                </p>
+              </div>
+              <Button variant="secondary" size="sm" onClick={() => setNewRetainerOpen(true)}>
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Add retainer
+              </Button>
+            </div>
+
+            {retainers.length === 0 ? (
+              <EmptyState
+                title="No recurring retainers yet"
+                description="Add a monthly, quarterly, or annual retainer to track renewals and send payment reminders."
+                ctaLabel="Add retainer"
+                onCtaClick={() => setNewRetainerOpen(true)}
+              />
+            ) : (
+              <div className="space-y-3">
+                {retainers.map((r) => {
+                  const due = formatRelativeDue(r.next_due_at);
+                  return (
+                    <article key={r.id} className="surface-card rounded-xl p-5 space-y-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <h3 className="text-base font-semibold text-slate-900">{r.title}</h3>
+                          <p className="mt-0.5 text-sm text-slate-600">
+                            <span className="font-mono tabular-nums font-semibold text-slate-900">
+                              {formatCurrency(r.amount_cents, r.currency)}
+                            </span>
+                            <span className="text-slate-500">
+                              {formatCadenceShort(r.cadence)}
+                            </span>
+                            {r.invoice_note && (
+                              <>
+                                <span aria-hidden="true"> · </span>
+                                <span className="text-xs text-slate-500">{r.invoice_note}</span>
+                              </>
+                            )}
+                          </p>
+                        </div>
+                        <StatusPill status={r.status} kind="retainer" />
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100">
+                        <p
+                          className={`text-xs font-mono tabular-nums ${
+                            due.isOverdue && !r.reminders_paused
+                              ? 'text-red-700 font-medium'
+                              : 'text-slate-500'
+                          }`}
+                        >
+                          {due.label} · {formatAbsoluteDate(r.next_due_at)}
+                          {r.last_reminded_at
+                            ? ` · Reminded ${formatTimeAgo(r.last_reminded_at)}`
+                            : ''}
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={r.reminders_paused}
+                            onClick={() => setReminderTarget(r)}
+                          >
+                            <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+                            Remind
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => void handleMarkRetainerPaid(r)}
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Mark paid
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label={r.reminders_paused ? 'Resume reminders' : 'Pause reminders'}
+                            onClick={() => void handleToggleRetainerPause(r)}
+                          >
+                            {r.reminders_paused ? (
+                              <PlayCircle className="h-4 w-4 text-emerald-700" />
+                            ) : (
+                              <PauseCircle className="h-4 w-4 text-slate-500" />
+                            )}
+                          </Button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
 
         {/* Activity Timeline */}
         <section className="lg:col-span-5 surface-card rounded-xl overflow-hidden">
@@ -267,6 +464,19 @@ export function ClientDetailPage() {
         onClose={() => setNewEngagementOpen(false)}
         defaultClientId={client.id}
         onCreated={() => void load()}
+      />
+
+      <NewRetainerModal
+        open={newRetainerOpen}
+        onClose={() => setNewRetainerOpen(false)}
+        defaultClientId={client.id}
+        onCreated={() => void load()}
+      />
+
+      <RetainerReminderDialog
+        retainer={reminderTarget}
+        onClose={() => setReminderTarget(null)}
+        onConfirmRemind={handleRetainerRemind}
       />
     </div>
   );

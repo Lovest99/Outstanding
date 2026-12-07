@@ -8,7 +8,12 @@ import {
   PauseCircle,
   Archive,
 } from 'lucide-react';
-import type { ClientStatus, EngagementStatus, RequestStatus } from '@/packages/core/schemas/outstanding';
+import type {
+  ClientStatus,
+  EngagementStatus,
+  RequestStatus,
+  RetainerStatus,
+} from '@/packages/core/schemas/outstanding';
 import { cn } from './cn';
 
 interface StatusMeta {
@@ -81,9 +86,42 @@ const CLIENT_STATUS_META: Record<ClientStatus, StatusMeta> = {
   },
 };
 
+export const RETAINER_STATUS_META: Record<RetainerStatus, StatusMeta> = {
+  upcoming: {
+    label: 'Upcoming',
+    className: 'bg-slate-100 text-slate-700 border-slate-200/90',
+    icon: Clock,
+  },
+  due: {
+    label: 'Due soon',
+    className: 'bg-amber-50 text-amber-900 border-amber-200/90',
+    icon: Clock,
+  },
+  overdue: {
+    label: 'Overdue',
+    className: 'bg-red-50 text-red-800 border-red-200/90',
+    icon: AlertCircle,
+  },
+  reminded: {
+    label: 'Reminded',
+    className: 'bg-blue-50 text-blue-800 border-blue-200/90',
+    icon: ArrowUpCircle,
+  },
+  paid: {
+    label: 'Paid',
+    className: 'bg-emerald-50 text-emerald-800 border-emerald-200/90',
+    icon: CheckCircle2,
+  },
+  paused: {
+    label: 'Paused',
+    className: 'bg-slate-100 text-slate-600 border-slate-200/90',
+    icon: PauseCircle,
+  },
+};
+
 export interface StatusPillProps {
-  status: RequestStatus | EngagementStatus | ClientStatus;
-  kind?: 'request' | 'engagement' | 'client';
+  status: RequestStatus | EngagementStatus | ClientStatus | RetainerStatus;
+  kind?: 'request' | 'engagement' | 'client' | 'retainer';
   className?: string;
 }
 
@@ -93,6 +131,8 @@ export function StatusPill({ status, kind = 'request', className }: StatusPillPr
     meta = ENGAGEMENT_STATUS_META[status as EngagementStatus] ?? REQUEST_STATUS_META.requested;
   } else if (kind === 'client') {
     meta = CLIENT_STATUS_META[status as ClientStatus] ?? CLIENT_STATUS_META.active;
+  } else if (kind === 'retainer') {
+    meta = RETAINER_STATUS_META[status as RetainerStatus] ?? RETAINER_STATUS_META.upcoming;
   } else {
     meta = REQUEST_STATUS_META[status as RequestStatus] ?? REQUEST_STATUS_META.requested;
   }

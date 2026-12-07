@@ -1,9 +1,11 @@
 import {
   type AuditLogEntry,
+  type BillingCadence,
   type Client,
   type ClientDetail,
   type CreateClientInput,
   type CreateEngagementInput,
+  type CreateRetainerInput,
   type CsvImportRowPayload,
   type DashboardSummary,
   type Engagement,
@@ -14,6 +16,8 @@ import {
   type ReportsData,
   type RequestItem,
   type RequestStatus,
+  type Retainer,
+  type RetainerSummary,
   type TeamMember,
   type TeamRole,
   type Template,
@@ -105,6 +109,15 @@ export const outstandingApi = {
   },
 
   // Engagements
+  getEngagements(params?: { search?: string; status?: string; client_id?: string }): Promise<Engagement[]> {
+    const query = new URLSearchParams();
+    if (params?.search) query.set('search', params.search);
+    if (params?.status && params.status !== 'all') query.set('status', params.status);
+    if (params?.client_id && params.client_id !== 'all') query.set('client_id', params.client_id);
+    const qs = query.toString();
+    return request<Engagement[]>(`/api/engagements${qs ? `?${qs}` : ''}`);
+  },
+
   createEngagement(input: CreateEngagementInput): Promise<Engagement> {
     return request<Engagement>('/api/engagements', {
       method: 'POST',
@@ -220,6 +233,75 @@ export const outstandingApi = {
 
   deleteTemplate(id: string): Promise<void> {
     return request<void>(`/api/templates/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  // Recurring Revenue Retainers
+  getRetainers(params?: {
+    search?: string;
+    status?: string;
+    client_id?: string;
+  }): Promise<{ retainers: Retainer[]; summary: RetainerSummary }> {
+    const query = new URLSearchParams();
+    if (params?.search) query.set('search', params.search);
+    if (params?.status && params.status !== 'all') query.set('status', params.status);
+    if (params?.client_id && params.client_id !== 'all') query.set('client_id', params.client_id);
+    const qs = query.toString();
+    return request<{ retainers: Retainer[]; summary: RetainerSummary }>(
+      `/api/retainers${qs ? `?${qs}` : ''}`
+    );
+  },
+
+  createRetainer(input: CreateRetainerInput): Promise<Retainer> {
+    return request<Retainer>('/api/retainers', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  updateRetainer(
+    id: string,
+    input: Partial<{
+      title: string;
+      cadence: BillingCadence;
+      amount_cents: number;
+      next_due_at: string;
+      reminders_paused: boolean;
+      auto_remind_days_before: number;
+      invoice_note: string;
+    }>
+  ): Promise<Retainer> {
+    return request<Retainer>(`/api/retainers/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+
+  remindRetainer(id: string): Promise<{ sent_at: string; retainer: Retainer; audit: AuditLogEntry }> {
+    return request(`/api/retainers/${encodeURIComponent(id)}/remind`, {
+      method: 'POST',
+    });
+  },
+
+  markRetainerPaid(id: string): Promise<{ retainer: Retainer; audit: AuditLogEntry }> {
+    return request(`/api/retainers/${encodeURIComponent(id)}/mark-paid`, {
+      method: 'POST',
+    });
+  },
+
+  bulkUpdateRetainers(payload: {
+    retainer_ids: string[];
+    action: 'remind' | 'pause' | 'resume';
+  }): Promise<{ updated: Retainer[] }> {
+    return request('/api/retainers/bulk', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteRetainer(id: string): Promise<void> {
+    return request<void>(`/api/retainers/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
   },

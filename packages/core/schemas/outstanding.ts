@@ -173,6 +173,63 @@ export const TemplateSchema = z.object({
 });
 export type Template = z.infer<typeof TemplateSchema>;
 
+export const BillingCadenceSchema = z.enum(['monthly', 'quarterly', 'annual']);
+export type BillingCadence = z.infer<typeof BillingCadenceSchema>;
+
+export const RetainerStatusSchema = z.enum([
+  'upcoming',
+  'due',
+  'overdue',
+  'reminded',
+  'paid',
+  'paused',
+]);
+export type RetainerStatus = z.infer<typeof RetainerStatusSchema>;
+
+export const RetainerSchema = z.object({
+  id: z.string(),
+  client_id: z.string(),
+  client_name: z.string(),
+  client_contact_name: z.string(),
+  client_email: z.string(),
+  client_phone: z.string().optional().default(''),
+  title: z.string().min(1),
+  cadence: BillingCadenceSchema,
+  amount_cents: z.number().int().nonnegative(),
+  currency: z.string().min(3).max(3),
+  next_due_at: z.string(),
+  status: RetainerStatusSchema,
+  reminders_paused: z.boolean(),
+  auto_remind_days_before: z.number().int().min(0).max(30),
+  last_reminded_at: z.string().nullable(),
+  last_paid_at: z.string().nullable(),
+  reminder_count: z.number().int().nonnegative(),
+  invoice_note: z.string().optional().default(''),
+  created_at: z.string(),
+});
+export type Retainer = z.infer<typeof RetainerSchema>;
+
+export const RetainerSummarySchema = z.object({
+  monthly_recurring_cents: z.number().int().nonnegative(),
+  due_or_overdue_cents: z.number().int().nonnegative(),
+  overdue_count: z.number().int().nonnegative(),
+  due_soon_count: z.number().int().nonnegative(),
+  active_count: z.number().int().nonnegative(),
+});
+export type RetainerSummary = z.infer<typeof RetainerSummarySchema>;
+
+export const CreateRetainerInputSchema = z.object({
+  client_id: z.string().min(1, 'Select a client'),
+  title: z.string().min(1, 'Enter a retainer or fee description'),
+  cadence: BillingCadenceSchema,
+  amount_cents: z.number().int().positive('Enter an amount greater than zero'),
+  next_due_at: z.string().min(1, 'Select the next billing due date'),
+  auto_remind_days_before: z.number().int().min(0).max(30).optional().default(3),
+  invoice_note: z.string().max(300).optional().default(''),
+  reminders_paused: z.boolean().optional().default(false),
+});
+export type CreateRetainerInput = z.infer<typeof CreateRetainerInputSchema>;
+
 export const AuditLogEntrySchema = z.object({
   id: z.string(),
   client_id: z.string().nullable(),
@@ -192,9 +249,13 @@ export const DashboardSummarySchema = z.object({
     clients_needing_attention: z.number().int().nonnegative(),
     uploads_this_week: z.number().int().nonnegative(),
     uploads_trend_7d: z.number().int(),
+    monthly_recurring_cents: z.number().int().nonnegative().optional().default(0),
+    retainers_needing_reminder: z.number().int().nonnegative().optional().default(0),
+    due_retainer_cents: z.number().int().nonnegative().optional().default(0),
   }),
   has_engagements: z.boolean(),
   needs_attention: z.array(RequestItemSchema),
+  retainer_alerts: z.array(RetainerSchema).optional().default([]),
   recent_activity: z.array(AuditLogEntrySchema),
 });
 export type DashboardSummary = z.infer<typeof DashboardSummarySchema>;
@@ -202,6 +263,7 @@ export type DashboardSummary = z.infer<typeof DashboardSummarySchema>;
 export const ClientDetailSchema = z.object({
   client: ClientSchema,
   engagements: z.array(EngagementSchema),
+  retainers: z.array(RetainerSchema).optional().default([]),
   activity: z.array(AuditLogEntrySchema),
 });
 export type ClientDetail = z.infer<typeof ClientDetailSchema>;
@@ -224,8 +286,10 @@ export const ReportsDataSchema = z.object({
       overdue_count: z.number().int().nonnegative(),
       avg_days_to_complete: z.number(),
       completion_rate: z.number(),
+      monthly_recurring_cents: z.number().int().nonnegative().optional().default(0),
     })
   ),
+  recurring_revenue: RetainerSummarySchema.optional(),
 });
 export type ReportsData = z.infer<typeof ReportsDataSchema>;
 
