@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Lock, Trash2, Upload, UserPlus } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ExternalLink, Lock, Trash2, Upload, UserPlus } from 'lucide-react';
 import type { OrgSettings, TeamMember, TeamRole } from '@/packages/core/schemas/outstanding';
 import { outstandingApi } from '@/packages/core/api-client/outstanding';
 import {
@@ -42,16 +43,16 @@ const ROLE_OPTIONS = [
 
 const BRAND_PRESETS = [
   { hex: '#1E3A5F', label: 'Executive Navy' },
+  { hex: '#D97706', label: 'Outstanding Amber' },
   { hex: '#0F4C5C', label: 'Deep Teal' },
   { hex: '#1B4332', label: 'Forest Green' },
   { hex: '#3B2F63', label: 'Slate Indigo' },
-  { hex: '#7C2D12', label: 'Sienna' },
   { hex: '#18181B', label: 'Charcoal' },
 ];
 
 export function SettingsPage() {
   const { pushToast } = useToast();
-  const { setOrg: syncOrgContext } = useOrg();
+  const { setOrg: syncOrgContext, primaryPortalToken } = useOrg();
 
   const [org, setOrg] = useState<OrgSettings | null>(null);
   const [team, setTeam] = useState<TeamMember[]>([]);
@@ -438,7 +439,16 @@ export function SettingsPage() {
 
         {/* Live Client Portal Preview */}
         <aside className="lg:col-span-5 lg:sticky lg:top-24 space-y-3">
-          <p className="text-xs font-medium text-slate-500 px-1">Live client portal preview</p>
+          <div className="flex items-center justify-between px-1">
+            <p className="text-xs font-medium text-slate-500">Live client portal preview</p>
+            <Link
+              to={`/p/${primaryPortalToken ?? 'alder-meridian-fy26-9x2k'}`}
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#1E3A5F] hover:underline"
+            >
+              Open live portal
+              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            </Link>
+          </div>
           <div className="surface-card bg-[#F7F8FA] overflow-hidden">
             <div className="h-1.5 w-full" style={{ backgroundColor: validBrandHex }} />
             <div className="p-5 space-y-4">

@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { Button } from './Button';
 import { cn } from './cn';
@@ -79,7 +80,7 @@ export function Modal({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
   const widthClass =
     size === 'sm'
@@ -90,13 +91,13 @@ export function Modal({
       ? 'max-w-4xl'
       : 'max-w-lg';
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
       aria-describedby={description ? descId : undefined}
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
       <div
         className="fixed inset-0 bg-slate-900/50 backdrop-blur-[2px] animate-modal-fade"
@@ -107,22 +108,22 @@ export function Modal({
         ref={panelRef}
         tabIndex={-1}
         className={cn(
-          'relative z-10 w-full rounded-t-2xl sm:rounded-xl border border-slate-200 bg-white shadow-2xl flex flex-col max-h-[92vh] animate-modal-panel focus:outline-none',
+          'relative z-10 w-full rounded-t-2xl sm:rounded-xl border border-slate-200 bg-white shadow-2xl flex flex-col max-h-[94dvh] sm:max-h-[90dvh] animate-modal-panel focus:outline-none',
           widthClass
         )}
       >
         {/* Mobile sheet handle */}
-        <div className="sm:hidden flex justify-center pt-2.5 pb-1" aria-hidden="true">
-          <span className="h-1 w-10 rounded-full bg-slate-300" />
+        <div className="sm:hidden flex justify-center pt-2 pb-0.5 shrink-0" aria-hidden="true">
+          <span className="h-1 w-9 rounded-full bg-slate-300" />
         </div>
 
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200/90 px-5 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200/90 px-4 pt-1.5 pb-2.5 sm:px-5 sm:py-3.5 shrink-0">
           <div className="min-w-0">
-            <h2 id={titleId} className="text-lg font-semibold text-slate-900">
+            <h2 id={titleId} className="text-base sm:text-lg font-semibold text-slate-900 leading-snug">
               {title}
             </h2>
             {description && (
-              <p id={descId} className="mt-1 text-sm text-slate-600 leading-relaxed">
+              <p id={descId} className="mt-0.5 text-xs sm:text-sm text-slate-500 leading-snug">
                 {description}
               </p>
             )}
@@ -132,21 +133,22 @@ export function Modal({
             size="sm"
             onClick={onClose}
             aria-label="Close dialog"
-            className="-mr-1.5 -mt-1 px-2"
+            className="-mr-1.5 -mt-0.5 min-h-[40px] min-w-[40px] sm:min-h-[34px] sm:min-w-[34px] px-2"
           >
             <X className="h-4 w-4" />
           </Button>
         </div>
 
-        <div className="overflow-y-auto px-5 py-4 flex-1">{children}</div>
+        <div className="overflow-y-auto px-4 py-3 sm:px-5 sm:py-4 flex-1">{children}</div>
 
         {footer && (
-          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200/90 bg-slate-50/80 px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:pb-3.5 sm:rounded-b-xl">
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200/90 bg-slate-50/80 px-4 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-3 sm:pb-3 sm:rounded-b-xl shrink-0 [&>button]:min-h-[40px] sm:[&>button]:min-h-[38px]">
             {footer}
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

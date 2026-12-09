@@ -86,7 +86,7 @@ export function RetainerReminderDialog({
     <Modal
       open={Boolean(retainer)}
       onClose={onClose}
-      title="Send recurring payment reminder"
+      title="Payment reminder"
       description={
         retainer
           ? `${retainer.client_name} · ${amountFormatted}${cadenceLabel} · Due ${dueFormatted}`
@@ -99,14 +99,14 @@ export function RetainerReminderDialog({
           </Button>
           <Button variant="primary" loading={sending} onClick={() => void handleSendAndLog()}>
             <Bell className="h-4 w-4" aria-hidden="true" />
-            Send & log reminder
+            Send & log
           </Button>
         </>
       }
     >
       {retainer && (
-        <div className="space-y-4">
-          <div className="rounded-lg border border-slate-200/85 bg-slate-50/75 px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs">
+        <div className="space-y-3">
+          <div className="rounded-lg border border-slate-200/85 bg-slate-50/75 px-3 py-2 flex items-center justify-between gap-3 text-xs">
             <div className="min-w-0">
               <p className="font-medium text-slate-900 truncate">{retainer.client_contact_name}</p>
               <p className="text-slate-500 truncate">{retainer.client_email}</p>
@@ -118,32 +118,36 @@ export function RetainerReminderDialog({
           </div>
 
           <Textarea
-            label="Customize reminder message"
+            label="Reminder message"
             value={messageText}
             onChange={(e) => setMessageText(e.target.value)}
-            className="min-h-[100px] text-sm"
+            className="min-h-[80px] text-sm"
           />
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             <a
               href={whatsappUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-[44px] sm:min-h-[38px] items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 hover:border-slate-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+              className="inline-flex min-h-[40px] sm:min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs sm:text-sm font-medium text-slate-800 hover:bg-slate-50 hover:border-slate-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
             >
-              <MessageSquare className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-              WhatsApp
+              <MessageSquare className="h-4 w-4 text-emerald-700 shrink-0" aria-hidden="true" />
+              <span>WhatsApp</span>
             </a>
             <a
               href={emailUrl}
-              className="inline-flex min-h-[44px] sm:min-h-[38px] items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 hover:border-slate-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+              className="inline-flex min-h-[40px] sm:min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs sm:text-sm font-medium text-slate-800 hover:bg-slate-50 hover:border-slate-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
             >
-              <Mail className="h-4 w-4 text-[#1E3A5F]" aria-hidden="true" />
-              Email draft
+              <Mail className="h-4 w-4 text-[#1E3A5F] shrink-0" aria-hidden="true" />
+              <span>Email</span>
             </a>
-            <Button variant="secondary" onClick={() => void handleCopy()}>
-              {copiedMsg ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-              {copiedMsg ? 'Copied' : 'Copy text'}
+            <Button
+              variant="secondary"
+              onClick={() => void handleCopy()}
+              className="min-h-[40px] sm:min-h-[38px] px-2.5 text-xs sm:text-sm"
+            >
+              {copiedMsg ? <Check className="h-4 w-4 shrink-0" /> : <Copy className="h-4 w-4 shrink-0" />}
+              <span>{copiedMsg ? 'Copied' : 'Copy text'}</span>
             </Button>
           </div>
         </div>

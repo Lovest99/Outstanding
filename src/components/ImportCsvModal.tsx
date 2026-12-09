@@ -164,7 +164,7 @@ export function ImportCsvModal({
       onClose={onClose}
       size="xl"
       title="Import clients from CSV"
-      description="Drop a CSV with columns: name, contact_name, email, phone. Resolve duplicates row by row before importing."
+      description="Upload a CSV with columns: name, contact_name, email, phone."
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={importing}>
@@ -181,7 +181,7 @@ export function ImportCsvModal({
         </>
       }
     >
-      <div className="space-y-4">
+      <div className="space-y-3">
         <div
           onDragOver={(e) => {
             e.preventDefault();
@@ -194,18 +194,18 @@ export function ImportCsvModal({
             const file = e.dataTransfer.files?.[0];
             if (file) void handleFile(file);
           }}
-          className={`rounded-xl border border-dashed p-5 sm:p-6 text-center transition-colors ${
+          className={`rounded-xl border border-dashed p-4 sm:p-5 text-center transition-colors ${
             dragging ? 'border-[#1E3A5F] bg-[#1E3A5F]/[0.04]' : 'border-slate-300 bg-slate-50/60'
           }`}
         >
-          <Upload className="mx-auto h-5 w-5 text-slate-500 mb-2" aria-hidden="true" />
+          <Upload className="mx-auto h-5 w-5 text-slate-500 mb-1.5" aria-hidden="true" />
           <p className="text-sm font-medium text-slate-900">
-            {fileName ? `Loaded: ${fileName}` : 'Drag and drop a CSV file here'}
+            {fileName ? `Loaded: ${fileName}` : 'Drop a CSV file here or browse'}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
-            Existing clients are matched by email or company name so you can resolve conflicts individually.
+          <p className="mt-0.5 text-xs text-slate-500">
+            Duplicates are matched by email or company name for row-level resolution.
           </p>
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
             <FilePickerButton accept=".csv,text/csv" onFileSelect={(file) => void handleFile(file)}>
               Choose CSV file
             </FilePickerButton>

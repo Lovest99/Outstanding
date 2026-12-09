@@ -144,7 +144,7 @@ export function ClientsPage() {
             Manage client records, outstanding item counts, and private upload links.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2.5 shrink-0">
           <Button variant="secondary" onClick={() => setCsvModalOpen(true)}>
             <Upload className="h-4 w-4" aria-hidden="true" />
             Import CSV
@@ -395,7 +395,7 @@ export function ClientsPage() {
         open={addModalOpen}
         onClose={() => setAddModalOpen(false)}
         title="Add client"
-        description="Add a client organization so you can assign engagements and send upload links."
+        description="Create a client profile for engagements and upload links."
         footer={
           <>
             <Button variant="secondary" onClick={() => setAddModalOpen(false)} disabled={creating}>
@@ -407,7 +407,7 @@ export function ClientsPage() {
           </>
         }
       >
-        <form id="add-client-form" onSubmit={handleCreateClient} className="space-y-4">
+        <form id="add-client-form" onSubmit={handleCreateClient} className="space-y-2.5">
           <Input
             label="Client name"
             placeholder="e.g. Meridian Logistics LLC"
@@ -415,13 +415,22 @@ export function ClientsPage() {
             onChange={(e) => setName(e.target.value)}
             error={formErrors.name}
           />
-          <Input
-            label="Primary contact name"
-            placeholder="e.g. Claire Vance"
-            value={contactName}
-            onChange={(e) => setContactName(e.target.value)}
-            error={formErrors.contactName}
-          />
+          <div className="grid grid-cols-2 gap-2.5">
+            <Input
+              label="Primary contact"
+              placeholder="e.g. Claire Vance"
+              value={contactName}
+              onChange={(e) => setContactName(e.target.value)}
+              error={formErrors.contactName}
+            />
+            <Input
+              label="Phone (optional)"
+              type="tel"
+              placeholder="+1 415 555 0142"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+            />
+          </div>
           <Input
             label="Email address"
             type="email"
@@ -429,14 +438,6 @@ export function ClientsPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             error={formErrors.email}
-          />
-          <Input
-            label="Phone number (optional)"
-            type="tel"
-            placeholder="+1 415 555 0142"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            hint="Used to pre-fill WhatsApp upload links."
           />
         </form>
       </Modal>

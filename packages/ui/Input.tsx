@@ -21,7 +21,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="block text-sm font-medium text-slate-800 mb-1.5"
+            className="block text-[13px] sm:text-sm font-medium text-slate-800 mb-1"
           >
             {label}
           </label>
@@ -41,7 +41,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             aria-invalid={error ? 'true' : undefined}
             aria-describedby={error ? errorId : hint ? hintId : undefined}
             className={cn(
-              'w-full min-h-[44px] sm:min-h-[38px] rounded-lg border bg-white px-3 py-2 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 transition-colors duration-150',
+              'w-full min-h-[40px] sm:min-h-[38px] rounded-lg border bg-white px-3 py-1.5 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 transition-colors duration-150',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-1 focus-visible:border-[#1E3A5F]',
               'disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed',
               error ? 'border-red-400 focus-visible:ring-red-600 focus-visible:border-red-500' : 'border-slate-200 hover:border-slate-300',
@@ -52,11 +52,11 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           />
         </div>
         {error ? (
-          <p id={errorId} role="alert" className="mt-1.5 text-sm text-red-700">
+          <p id={errorId} role="alert" className="mt-1 text-xs sm:text-sm text-red-700">
             {error}
           </p>
         ) : hint ? (
-          <p id={hintId} className="mt-1.5 text-xs text-slate-500">
+          <p id={hintId} className="mt-1 text-xs text-slate-500">
             {hint}
           </p>
         ) : null}
@@ -83,9 +83,9 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
     return (
       <div className="w-full">
         {(label || (showCharCount && maxLength)) && (
-          <div className="flex items-center justify-between gap-2 mb-1.5">
+          <div className="flex items-center justify-between gap-2 mb-1">
             {label ? (
-              <label htmlFor={inputId} className="block text-sm font-medium text-slate-800">
+              <label htmlFor={inputId} className="block text-[13px] sm:text-sm font-medium text-slate-800">
                 {label}
               </label>
             ) : (
@@ -106,7 +106,7 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
           aria-invalid={error ? 'true' : undefined}
           aria-describedby={error ? errorId : undefined}
           className={cn(
-            'w-full min-h-[88px] rounded-lg border bg-white px-3 py-2.5 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 transition-colors duration-150 resize-y',
+            'w-full min-h-[76px] rounded-lg border bg-white px-3 py-2 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 transition-colors duration-150 resize-y',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-1 focus-visible:border-[#1E3A5F]',
             'disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed',
             error ? 'border-red-400 focus-visible:ring-red-600' : 'border-slate-200 hover:border-slate-300',
@@ -115,11 +115,11 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
           {...props}
         />
         {error ? (
-          <p id={errorId} role="alert" className="mt-1.5 text-sm text-red-700">
+          <p id={errorId} role="alert" className="mt-1 text-xs sm:text-sm text-red-700">
             {error}
           </p>
         ) : hint ? (
-          <p className="mt-1.5 text-xs text-slate-500">{hint}</p>
+          <p className="mt-1 text-xs text-slate-500">{hint}</p>
         ) : null}
       </div>
     );
@@ -149,7 +149,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     return (
       <div className="w-full">
         {label && (
-          <label htmlFor={selectId} className="block text-sm font-medium text-slate-800 mb-1.5">
+          <label htmlFor={selectId} className="block text-[13px] sm:text-sm font-medium text-slate-800 mb-1">
             {label}
           </label>
         )}
@@ -160,7 +160,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
             aria-invalid={error ? 'true' : undefined}
             aria-describedby={error ? errorId : undefined}
             className={cn(
-              'w-full appearance-none min-h-[44px] sm:min-h-[38px] rounded-lg border bg-white pl-3 pr-9 py-2 text-base sm:text-sm text-slate-900 transition-colors duration-150 cursor-pointer',
+              'w-full appearance-none min-h-[40px] sm:min-h-[38px] rounded-lg border bg-white pl-3 pr-9 py-1.5 text-base sm:text-sm text-slate-900 transition-colors duration-150 cursor-pointer',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-1 focus-visible:border-[#1E3A5F]',
               'disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed',
               error ? 'border-red-400 focus-visible:ring-red-600' : 'border-slate-200 hover:border-slate-300',
@@ -185,11 +185,11 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           />
         </div>
         {error ? (
-          <p id={errorId} role="alert" className="mt-1.5 text-sm text-red-700">
+          <p id={errorId} role="alert" className="mt-1 text-xs sm:text-sm text-red-700">
             {error}
           </p>
         ) : hint ? (
-          <p className="mt-1.5 text-xs text-slate-500">{hint}</p>
+          <p className="mt-1 text-xs text-slate-500">{hint}</p>
         ) : null}
       </div>
     );

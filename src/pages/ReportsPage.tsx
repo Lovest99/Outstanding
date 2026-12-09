@@ -85,19 +85,21 @@ export function ReportsPage() {
     };
   }, []);
 
-  const triggerExport = (format: 'csv' | 'json') => {
-    const url = outstandingApi.getExportUrl(format);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `outstanding-org-report.${format}`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    pushToast({
-      tone: 'success',
-      title: `Exporting ${format.toUpperCase()} report`,
-      description: 'Your download will begin momentarily.',
-    });
+  const triggerExport = async (format: 'csv' | 'json') => {
+    try {
+      await outstandingApi.downloadOrgExport(format);
+      pushToast({
+        tone: 'success',
+        title: `Exported ${format.toUpperCase()} report`,
+        description: 'Your download has started.',
+      });
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Export failed',
+        description: err instanceof Error ? err.message : 'Could not export report.',
+      });
+    }
   };
 
   if (loading) {
@@ -178,7 +180,7 @@ export function ReportsPage() {
             Turnaround speed, outstanding workload, and recurring retainer revenue by client.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2.5 shrink-0">
           <Button variant="secondary" onClick={() => triggerExport('json')}>
             <Download className="h-4 w-4" aria-hidden="true" />
             Export JSON
@@ -289,18 +291,23 @@ export function ReportsPage() {
                     maxBarSize={52}
                     onMouseEnter={(_, index) => setHoveredBarIndex(index)}
                   >
-                    {data.avg_days_by_client.map((entry, idx) => (
-                      <Cell
-                        key={entry.client_id}
-                        fill={
-                          hoveredBarIndex === null
-                            ? '#1E3A5F'
-                            : hoveredBarIndex === idx
-                            ? '#152B47'
-                            : '#94A3B8'
-                        }
-                      />
-                    ))}
+                    {data.avg_days_by_client.map((entry, idx) => {
+                      const slow = entry.avg_days_to_complete >= 4;
+                      const baseFill = slow ? '#D97706' : '#1E3A5F';
+                      const hoverFill = slow ? '#B45309' : '#152B47';
+                      return (
+                        <Cell
+                          key={entry.client_id}
+                          fill={
+                            hoveredBarIndex === null
+                              ? baseFill
+                              : hoveredBarIndex === idx
+                              ? hoverFill
+                              : '#CBD5E1'
+                          }
+                        />
+                      );
+                    })}
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>

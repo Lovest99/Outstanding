@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   DndContext,
   PointerSensor,
@@ -245,6 +245,7 @@ function SortableItemRow({
 
 export function TemplateEditorPage() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const { pushToast } = useToast();
 
   const [template, setTemplate] = useState<Template | null>(null);
@@ -254,6 +255,8 @@ export function TemplateEditorPage() {
   const [savedTime, setSavedTime] = useState<string | null>(null);
   const [itemErrors, setItemErrors] = useState<Record<string, string>>({});
   const [pendingDelete, setPendingDelete] = useState<TemplateItem | null>(null);
+  const [confirmDeleteTemplate, setConfirmDeleteTemplate] = useState(false);
+  const [deletingTemplate, setDeletingTemplate] = useState(false);
 
   const debounceRef = useRef<number | null>(null);
   const latestTemplateRef = useRef<Template | null>(null);
@@ -431,6 +434,28 @@ export function TemplateEditorPage() {
     });
   };
 
+  const handleDeleteTemplate = async () => {
+    if (!template) return;
+    setDeletingTemplate(true);
+    try {
+      await outstandingApi.deleteTemplate(template.id);
+      pushToast({
+        tone: 'success',
+        title: `Deleted template "${template.name}"`,
+      });
+      navigate('/app/templates');
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Could not delete template',
+        description: err instanceof Error ? err.message : 'Please try again.',
+      });
+    } finally {
+      setDeletingTemplate(false);
+      setConfirmDeleteTemplate(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="space-y-6">
@@ -486,6 +511,14 @@ export function TemplateEditorPage() {
             onClick={() => void persistTemplate(template)}
           >
             Save now
+          </Button>
+          <Button
+            variant="danger"
+            size="sm"
+            onClick={() => setConfirmDeleteTemplate(true)}
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Delete template
           </Button>
         </div>
       </div>
@@ -588,6 +621,17 @@ export function TemplateEditorPage() {
         confirmLabel="Delete item"
         title="Delete checklist item?"
         description={`"${pendingDelete?.label || 'This item'}" will be removed from ${template.name}. Existing engagements will not be affected.`}
+      />
+
+      <ConfirmDialog
+        open={confirmDeleteTemplate}
+        onClose={() => setConfirmDeleteTemplate(false)}
+        onConfirm={() => void handleDeleteTemplate()}
+        loading={deletingTemplate}
+        danger
+        confirmLabel="Delete template"
+        title={`Delete "${template.name}"?`}
+        description="This reusable template will be removed. Existing client engagements created from it will remain intact."
       />
     </div>
   );

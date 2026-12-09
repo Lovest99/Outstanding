@@ -1,6 +1,7 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { Lock } from 'lucide-react';
-import { OrgLogo } from '@/packages/ui';
+import { OrgLogo, OutstandingLogo } from '@/packages/ui';
 
 export interface PublicLinkShellProps {
   orgName: string;
@@ -61,7 +62,7 @@ export function PublicLinkShell({
         {children}
       </main>
 
-      <footer className="w-full max-w-[560px] mx-auto px-4 py-8 border-t border-slate-200/80 text-center space-y-1.5">
+      <footer className="w-full max-w-[560px] mx-auto px-4 py-8 border-t border-slate-200/80 text-center space-y-2.5">
         <p className="text-sm text-slate-600">
           Questions?{' '}
           <a
@@ -75,6 +76,15 @@ export function PublicLinkShell({
         <p className="text-xs text-slate-400">
           Direct upload link for your engagement · No account required
         </p>
+        <div className="pt-1">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400 hover:text-slate-700 transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+          >
+            <OutstandingLogo variant="mark" size="xs" className="h-3.5 w-3.5" alt="Outstanding" />
+            <span>Powered by Outstanding</span>
+          </Link>
+        </div>
       </footer>
     </div>
   );

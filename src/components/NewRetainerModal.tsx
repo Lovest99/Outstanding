@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { BillingCadence, Client, Retainer } from '@/packages/core/schemas/outstanding';
 import { outstandingApi } from '@/packages/core/api-client/outstanding';
-import { Button, Input, Modal, Select, Switch, Textarea, useToast } from '@/packages/ui';
+import { Button, Input, Modal, Select, Switch, useToast } from '@/packages/ui';
 import { useOrg } from '@/src/context/OrgContext';
 
 export interface NewRetainerModalProps {
@@ -107,7 +107,7 @@ export function NewRetainerModal({
       open={open}
       onClose={onClose}
       title="New recurring retainer"
-      description="Schedule recurring consulting fees and automatic client payment reminders."
+      description="Schedule recurring fees and automated payment reminders."
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={submitting}>
@@ -119,7 +119,7 @@ export function NewRetainerModal({
         </>
       }
     >
-      <form id="new-retainer-form" onSubmit={handleSubmit} className="space-y-4">
+      <form id="new-retainer-form" onSubmit={handleSubmit} className="space-y-2.5">
         <Select
           label="Client"
           value={clientId}
@@ -134,14 +134,14 @@ export function NewRetainerModal({
         />
 
         <Input
-          label="Retainer / fee description"
+          label="Retainer / fee title"
           placeholder="e.g. Monthly Fractional CFO Retainer"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           error={errors.title}
         />
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-2 gap-2.5">
           <Input
             label={`Amount (${org?.currency ?? 'USD'})`}
             type="number"
@@ -153,7 +153,7 @@ export function NewRetainerModal({
             className="font-mono tabular-nums"
           />
           <Select
-            label="Billing cadence"
+            label="Cadence"
             value={cadence}
             onChange={(e) => setCadence(e.target.value as BillingCadence)}
             options={[
@@ -164,7 +164,7 @@ export function NewRetainerModal({
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-2 gap-2.5">
           <Input
             label="Next due date"
             type="date"
@@ -174,7 +174,7 @@ export function NewRetainerModal({
             className="font-mono"
           />
           <Input
-            label="Remind days before due"
+            label="Remind (days prior)"
             type="number"
             min={0}
             max={30}
@@ -184,20 +184,21 @@ export function NewRetainerModal({
           />
         </div>
 
-        <Textarea
-          label="Payment / invoice reference (optional)"
-          placeholder="e.g. ACH / Wire · INV-2026-1208 · Net 15"
+        <Input
+          label="Invoice reference (optional)"
+          placeholder="e.g. ACH · INV-2026-1208 · Net 15"
           value={invoiceNote}
           onChange={(e) => setInvoiceNote(e.target.value)}
-          className="min-h-[76px]"
         />
 
-        <Switch
-          checked={remindersPaused}
-          onChange={setRemindersPaused}
-          label="Start with billing reminders paused"
-          description="Keep on schedule without sending automated payment follow-ups yet."
-        />
+        <div className="pt-0.5">
+          <Switch
+            checked={remindersPaused}
+            onChange={setRemindersPaused}
+            label="Pause automated reminders"
+            className="w-full"
+          />
+        </div>
       </form>
     </Modal>
   );

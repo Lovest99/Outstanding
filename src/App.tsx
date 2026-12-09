@@ -15,6 +15,7 @@ import { RetainersPage } from '@/src/pages/RetainersPage';
 import { ReportsPage } from '@/src/pages/ReportsPage';
 import { SettingsPage } from '@/src/pages/SettingsPage';
 import { PublicPortalPage } from '@/src/pages/PublicPortalPage';
+import { LandingPage } from '@/src/pages/LandingPage';
 import { NotFoundPage } from '@/src/pages/NotFoundPage';
 
 export default function App() {
@@ -23,7 +24,7 @@ export default function App() {
       <OrgProvider>
         <BrowserRouter>
           <Routes>
-            <Route path="/" element={<Navigate to="/app" replace />} />
+            <Route path="/" element={<LandingPage />} />
 
             {/* Dashboard Routes */}
             <Route path="/app" element={<DashboardShell />}>

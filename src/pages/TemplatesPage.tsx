@@ -114,7 +114,7 @@ export function TemplatesPage() {
             Reusable document checklists you can apply to new engagements in one click.
           </p>
         </div>
-        <Button variant="primary" onClick={() => setCreateOpen(true)}>
+        <Button variant="primary" onClick={() => setCreateOpen(true)} className="w-full sm:w-auto">
           <Plus className="h-4 w-4" aria-hidden="true" />
           New template
         </Button>
@@ -239,7 +239,7 @@ export function TemplatesPage() {
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         title="New template"
-        description="Start a reusable checklist template and customize its document items."
+        description="Create a reusable document checklist for future engagements."
         footer={
           <>
             <Button variant="secondary" onClick={() => setCreateOpen(false)} disabled={creating}>
@@ -251,7 +251,7 @@ export function TemplatesPage() {
           </>
         }
       >
-        <form id="new-template-form" onSubmit={handleCreate} className="space-y-4">
+        <form id="new-template-form" onSubmit={handleCreate} className="space-y-2.5">
           <Input
             label="Template name"
             placeholder="e.g. Monthly Bookkeeping Pack"
@@ -271,7 +271,7 @@ export function TemplatesPage() {
             placeholder="When should your team use this template?"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="min-h-[76px]"
+            className="min-h-[64px]"
           />
         </form>
       </Modal>

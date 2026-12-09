@@ -60,6 +60,27 @@ export const OrgSettingsSchema = z.object({
 });
 export type OrgSettings = z.infer<typeof OrgSettingsSchema>;
 
+export const HandshakePayloadSchema = z.object({
+  ok: z.boolean(),
+  api_version: z.string(),
+  handshake_token: z.string(),
+  expires_at: z.string(),
+  server_time: z.string(),
+  primary_portal_token: z.string().nullable(),
+  persistence: z.object({
+    driver: z.literal('file-json'),
+    durable: z.boolean(),
+  }),
+  actor: z.object({
+    id: z.string(),
+    name: z.string(),
+    email: z.string(),
+    role: TeamRoleSchema,
+  }),
+  org: OrgSettingsSchema,
+});
+export type HandshakePayload = z.infer<typeof HandshakePayloadSchema>;
+
 export const AttachmentSchema = z.object({
   id: z.string(),
   request_item_id: z.string(),
@@ -321,6 +342,7 @@ export const PublicPortalPayloadSchema = z.object({
     })
     .nullable(),
   items: z.array(RequestItemSchema),
+  portal_session_token: z.string().optional(),
 });
 export type PublicPortalPayload = z.infer<typeof PublicPortalPayloadSchema>;
 

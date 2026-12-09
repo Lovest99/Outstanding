@@ -249,14 +249,14 @@ export function RetainersPage() {
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-slate-900">
-            Recurring revenue
+            Recurring <span className="text-gradient-brand">revenue</span>
           </h1>
           <p className="mt-1 text-base sm:text-sm text-slate-600">
             Track consulting retainers, send payment reminders before and after due dates, and record renewals.
           </p>
         </div>
 
-        <Button variant="primary" onClick={() => setNewOpen(true)}>
+        <Button variant="primary" onClick={() => setNewOpen(true)} className="w-full sm:w-auto">
           <Plus className="h-4 w-4" aria-hidden="true" />
           New retainer
         </Button>
@@ -527,23 +527,47 @@ export function RetainersPage() {
                     <p className="text-xs text-slate-500">{r.invoice_note}</p>
                   )}
 
-                  <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div className="flex items-center gap-2 pt-1">
                     <Button
                       variant="primary"
                       size="sm"
                       disabled={r.reminders_paused}
                       onClick={() => setReminderTarget(r)}
+                      className="flex-1"
                     >
                       <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-                      Remind client
+                      Remind
                     </Button>
                     <Button
                       variant="secondary"
                       size="sm"
                       onClick={() => void handleMarkPaid(r)}
+                      className="flex-1"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                       Mark paid
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={r.reminders_paused ? 'Resume reminders' : 'Pause reminders'}
+                      onClick={() => void handleTogglePause(r)}
+                      className="min-w-[40px] px-2"
+                    >
+                      {r.reminders_paused ? (
+                        <PlayCircle className="h-4 w-4 text-emerald-700" />
+                      ) : (
+                        <PauseCircle className="h-4 w-4 text-slate-500" />
+                      )}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`Delete ${r.title}`}
+                      onClick={() => setPendingDelete(r)}
+                      className="min-w-[40px] px-2 text-red-700 hover:bg-red-50 hover:text-red-800"
+                    >
+                      <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
                 </article>

@@ -288,14 +288,14 @@ export function PublicPortalPage() {
             brandColor={portal.org.brand_color}
           />
 
-          <div className="grid grid-cols-3 gap-2 rounded-lg border border-slate-200/75 bg-slate-50/75 p-2.5 text-center">
+          <div className="grid grid-cols-3 divide-x divide-slate-200/80 border-y border-slate-200/80 py-3 text-center">
             <div>
               <p className="font-mono tabular-nums text-base font-semibold text-slate-900">
                 {actionRequiredCount}
               </p>
               <p className="text-[11px] text-slate-500">Needs upload</p>
             </div>
-            <div className="border-x border-slate-200/75">
+            <div>
               <p className="font-mono tabular-nums text-base font-semibold text-slate-900">
                 {inReviewItems.length}
               </p>

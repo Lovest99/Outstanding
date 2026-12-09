@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Briefcase, FileStack, LayoutDashboard, Repeat, Search, Users, BarChart3, Settings, KanbanSquare, ExternalLink } from 'lucide-react';
+import { ArrowRight, Briefcase, FileStack, Home, LayoutDashboard, Repeat, Search, Users, BarChart3, Settings, KanbanSquare, ExternalLink } from 'lucide-react';
 import type { Client, Template } from '@/packages/core/schemas/outstanding';
 import { outstandingApi } from '@/packages/core/api-client/outstanding';
 import { Button, Input, cn } from '@/packages/ui';
+import { useOrg } from '@/src/context/OrgContext';
 
 interface CommandItem {
   id: string;
@@ -23,7 +25,7 @@ const STATIC_NAV_COMMANDS: CommandItem[] = [
   { id: 'nav-templates', group: 'Navigation', label: 'Templates', meta: 'Reusable document checklists', to: '/app/templates', icon: FileStack },
   { id: 'nav-reports', group: 'Navigation', label: 'Reports', meta: 'Turnaround metrics, MRR & exports', to: '/app/reports', icon: BarChart3 },
   { id: 'nav-settings', group: 'Navigation', label: 'Settings', meta: 'Branding, team & reminders', to: '/app/settings', icon: Settings },
-  { id: 'nav-portal', group: 'Navigation', label: 'Preview Client Portal', meta: 'Meridian Logistics LLC', to: '/p/alder-meridian-fy26-9x2k', icon: ExternalLink },
+  { id: 'nav-home', group: 'Navigation', label: 'Product overview', meta: 'Public landing page & workflow tour', to: '/', icon: Home },
 ];
 
 export interface CommandPaletteProps {
@@ -33,6 +35,7 @@ export interface CommandPaletteProps {
 
 export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const navigate = useNavigate();
+  const { primaryPortalToken } = useOrg();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [clients, setClients] = useState<Client[]>([]);
@@ -83,7 +86,20 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       icon: FileStack,
     }));
 
-    const all = [...STATIC_NAV_COMMANDS, ...clientItems, ...templateItems];
+    const portalCommands: CommandItem[] = primaryPortalToken
+      ? [
+          {
+            id: 'nav-portal',
+            group: 'Navigation',
+            label: 'Preview Client Portal',
+            meta: 'Open active upload portal',
+            to: `/p/${primaryPortalToken}`,
+            icon: ExternalLink,
+          },
+        ]
+      : [];
+
+    const all = [...STATIC_NAV_COMMANDS, ...portalCommands, ...clientItems, ...templateItems];
     const q = query.trim().toLowerCase();
     if (!q) return all.slice(0, 12);
     return all.filter(
@@ -92,7 +108,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         (item.meta && item.meta.toLowerCase().includes(q)) ||
         item.group.toLowerCase().includes(q)
     );
-  }, [clients, templates, query]);
+  }, [clients, templates, primaryPortalToken, query]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -121,14 +137,14 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, items, activeIndex, navigate, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Quick jump search"
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] px-4"
+      className="fixed inset-0 z-[80] flex items-start justify-center pt-[6vh] sm:pt-[10vh] px-3 sm:px-4"
     >
       <div
         className="fixed inset-0 bg-slate-900/45 backdrop-blur-[2px] animate-modal-fade"
@@ -202,6 +218,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
           <span className="font-mono">Esc to close</span>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

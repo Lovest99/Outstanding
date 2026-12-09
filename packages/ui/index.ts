@@ -26,6 +26,8 @@ export { ToastProvider, useToast, type ToastTone, type ToastMessage } from './To
 export { FileUpload, type FileUploadProps, type FileUploadSubmitPayload } from './FileUpload';
 export { KanbanBoard, type KanbanBoardProps } from './KanbanBoard';
 export { OrgLogo, type OrgLogoProps } from './OrgLogo';
+export { OutstandingLogo, type OutstandingLogoProps } from './OutstandingLogo';
+export { TypedText, type TypedTextProps } from './TypedText';
 export {
   SegmentedControl,
   type SegmentedControlProps,

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
+  Archive,
   ArrowLeft,
   Bell,
   CheckCircle2,
@@ -8,6 +9,7 @@ import {
   PauseCircle,
   PlayCircle,
   Plus,
+  RotateCcw,
   Send,
 } from 'lucide-react';
 import type { ClientDetail, Retainer } from '@/packages/core/schemas/outstanding';
@@ -167,6 +169,42 @@ export function ClientDetailPage() {
     }
   };
 
+  const handleToggleClientReminders = async () => {
+    const nextPaused = !client.reminders_paused;
+    try {
+      await outstandingApi.updateClient(client.id, { reminders_paused: nextPaused });
+      pushToast({
+        tone: 'success',
+        title: nextPaused ? `Paused reminders for ${client.name}` : `Resumed reminders for ${client.name}`,
+      });
+      void load();
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Could not update client',
+        description: err instanceof Error ? err.message : 'Please try again.',
+      });
+    }
+  };
+
+  const handleToggleArchiveClient = async () => {
+    const nextStatus = client.status === 'active' ? 'archived' : 'active';
+    try {
+      await outstandingApi.updateClient(client.id, { status: nextStatus });
+      pushToast({
+        tone: 'success',
+        title: nextStatus === 'archived' ? `Archived ${client.name}` : `Restored ${client.name}`,
+      });
+      void load();
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Could not update client status',
+        description: err instanceof Error ? err.message : 'Please try again.',
+      });
+    }
+  };
+
   return (
     <div className="space-y-7">
       <div>
@@ -208,51 +246,71 @@ export function ClientDetailPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {client.primary_upload_token && (
-              <Link
-                to={`/p/${client.primary_upload_token}`}
-                className="inline-flex min-h-[44px] sm:min-h-[38px] items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:bg-slate-50 hover:text-slate-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
-              >
-                <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                Portal
-              </Link>
-            )}
-            <Button variant="secondary" onClick={() => setShareOpen(true)}>
-              <Send className="h-4 w-4" aria-hidden="true" />
-              Send link
-            </Button>
-            <Button variant="primary" onClick={() => setNewEngagementOpen(true)}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Add engagement
-            </Button>
+          <div className="flex flex-col sm:items-end gap-2 shrink-0">
+            <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+              <Button variant="secondary" onClick={() => setShareOpen(true)}>
+                <Send className="h-4 w-4" aria-hidden="true" />
+                Send link
+              </Button>
+              <Button variant="primary" onClick={() => setNewEngagementOpen(true)}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add engagement
+              </Button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {client.primary_upload_token && (
+                <Link
+                  to={`/p/${client.primary_upload_token}`}
+                  className="inline-flex min-h-[38px] sm:min-h-[34px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:bg-slate-50 hover:text-slate-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  Portal
+                </Link>
+              )}
+              <Button variant="secondary" size="sm" onClick={() => void handleToggleClientReminders()}>
+                {client.reminders_paused ? (
+                  <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <PauseCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                {client.reminders_paused ? 'Resume reminders' : 'Pause reminders'}
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => void handleToggleArchiveClient()}>
+                {client.status === 'active' ? (
+                  <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                {client.status === 'active' ? 'Archive' : 'Restore'}
+              </Button>
+            </div>
           </div>
         </div>
       </div>
 
       {/* Compact Client Summary Strip */}
-      <div className="surface-card grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/85 rounded-xl">
-        <div className="px-4 sm:px-5 py-3.5">
+      <div className="surface-card grid grid-cols-2 sm:grid-cols-4 gap-px bg-slate-200/85 overflow-hidden rounded-xl">
+        <div className="bg-white px-4 sm:px-5 py-3.5">
           <p className="text-xs text-slate-500">Engagements</p>
           <p className="mt-1 text-xl font-semibold font-mono tabular-nums text-slate-900">
             {engagements.length}
           </p>
         </div>
-        <div className="px-4 sm:px-5 py-3.5 border-l border-slate-200/85 sm:border-l-0">
+        <div className="bg-white px-4 sm:px-5 py-3.5">
           <p className="text-xs text-slate-500">Outstanding</p>
           <p className="mt-1 text-xl font-semibold font-mono tabular-nums text-slate-900">
             {totalOpen}
           </p>
         </div>
-        <div className="px-4 sm:px-5 py-3.5">
+        <div className="bg-white px-4 sm:px-5 py-3.5">
           <p className="text-xs text-slate-500">Completed</p>
           <p className="mt-1 text-xl font-semibold font-mono tabular-nums text-emerald-700">
             {totalCompleted}
           </p>
         </div>
-        <div className="px-4 sm:px-5 py-3.5 border-l border-slate-200/85 sm:border-l-0">
+        <div className="bg-white px-4 sm:px-5 py-3.5">
           <p className="text-xs text-slate-500">Monthly retainer</p>
-          <p className="mt-1 text-xl font-semibold font-mono tabular-nums text-slate-900">
+          <p className="mt-1 text-xl font-semibold font-mono tabular-nums text-gradient-brand">
             {formatCurrency(monthlyRecurringCents, org?.currency ?? 'USD')}
           </p>
         </div>

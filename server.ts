@@ -1,13 +1,16 @@
-import express, { type Request, type Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { z } from 'zod';
 import {
+  AcceptedFileTypeSchema,
   BillingCadenceSchema,
+  ClientStatusSchema,
   CreateClientInputSchema,
   CreateEngagementInputSchema,
   CreateRetainerInputSchema,
   CsvImportRowPayloadSchema,
+  EngagementStatusSchema,
   OrgSettingsSchema,
   PublicUploadInputSchema,
   RequestStatusSchema,
@@ -29,6 +32,23 @@ import {
   type TeamMember,
   type Template,
 } from './packages/core/schemas/outstanding';
+import {
+  API_VERSION,
+  signPortalHandshake,
+  signWorkspaceHandshake,
+  verifyPortalHandshake,
+  verifyRequestOriginAndHeader,
+  verifyWorkspaceHandshake,
+  type WorkspaceActor,
+} from './packages/core/server/handshake';
+import {
+  loadPersistedStore,
+  persistStoreSnapshot,
+  type PersistedClientRecord,
+  type PersistedEngagementRecord,
+  type PersistedRetainerRecord,
+  type PersistedStoreSnapshot,
+} from './packages/core/server/persistence';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1082,9 +1102,178 @@ function generatePublicToken(slugBase: string): string {
   return `alder-${clean}-${suffix}`;
 }
 
+function buildSnapshot(): PersistedStoreSnapshot {
+  return {
+    version: 1,
+    updated_at: new Date().toISOString(),
+    orgSettings,
+    teamMembers,
+    templates,
+    clientRecords: clientRecords as PersistedClientRecord[],
+    engagementRecords: engagementRecords as PersistedEngagementRecord[],
+    retainerRecords: retainerRecords as PersistedRetainerRecord[],
+    requestItems,
+    attachmentsByItem: Object.fromEntries(attachmentsByItem.entries()),
+    notesByItem: Object.fromEntries(notesByItem.entries()),
+    historyByItem: Object.fromEntries(historyByItem.entries()),
+    auditLog,
+  };
+}
+
+function hydrateStoreFromDisk(): void {
+  const persisted = loadPersistedStore();
+  if (!persisted) {
+    void persistStoreSnapshot(buildSnapshot());
+    return;
+  }
+
+  orgSettings = persisted.orgSettings;
+  teamMembers = persisted.teamMembers;
+  templates = persisted.templates;
+  clientRecords = persisted.clientRecords;
+  engagementRecords = persisted.engagementRecords;
+  retainerRecords = persisted.retainerRecords ?? retainerRecords;
+  requestItems = persisted.requestItems;
+
+  attachmentsByItem.clear();
+  for (const [k, v] of Object.entries(persisted.attachmentsByItem ?? {})) {
+    attachmentsByItem.set(k, v);
+  }
+  notesByItem.clear();
+  for (const [k, v] of Object.entries(persisted.notesByItem ?? {})) {
+    notesByItem.set(k, v);
+  }
+  historyByItem.clear();
+  for (const [k, v] of Object.entries(persisted.historyByItem ?? {})) {
+    historyByItem.set(k, v);
+  }
+  auditLog = persisted.auditLog ?? auditLog;
+}
+
+function saveStore(): void {
+  void persistStoreSnapshot(buildSnapshot());
+}
+
+function getActiveActor(): WorkspaceActor {
+  const admin =
+    teamMembers.find((m) => m.role === 'admin' && m.status === 'active') ??
+    teamMembers.find((m) => m.status === 'active') ??
+    teamMembers[0];
+  return admin
+    ? { id: admin.id, name: admin.name, email: admin.email, role: admin.role }
+    : {
+        id: 'tm_1',
+        name: 'Hannah Lindholm',
+        email: 'hannah@alderreid.com',
+        role: 'admin',
+      };
+}
+
+interface AuthedRequest extends Request {
+  workspaceActor?: WorkspaceActor;
+}
+
+function getActorName(req: AuthedRequest): string {
+  return req.workspaceActor?.name ?? getActiveActor().name;
+}
+
+function getPrimaryPortalToken(): string | null {
+  const nowMs = Date.now();
+  const active =
+    engagementRecords.find(
+      (e) => e.status !== 'completed' && new Date(e.token_expires_at).getTime() > nowMs
+    ) ?? engagementRecords[0];
+  return active?.public_token ?? null;
+}
+
+function requireApiHandshake(req: AuthedRequest, res: Response, next: NextFunction) {
+  const requestId = req.get('x-request-id');
+  if (requestId) {
+    res.setHeader('X-Request-Id', requestId);
+  }
+  res.setHeader('X-API-Version', API_VERSION);
+
+  const authHeader = req.get('authorization');
+  const bearer = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const token = req.get('x-handshake-token')?.trim() || bearer;
+
+  if (!token) {
+    return res.status(401).json({
+      error: 'Workspace handshake required.',
+      code: 'HANDSHAKE_REQUIRED',
+    });
+  }
+
+  const verified = verifyWorkspaceHandshake(token);
+  if (!verified.valid || !verified.claims) {
+    return res.status(401).json({
+      error: verified.expired
+        ? 'Workspace handshake expired. Reconnecting…'
+        : 'Invalid workspace handshake token.',
+      code: verified.expired ? 'HANDSHAKE_EXPIRED' : 'HANDSHAKE_REQUIRED',
+    });
+  }
+
+  const isMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase());
+  if (isMutation && !verifyRequestOriginAndHeader(req)) {
+    return res.status(403).json({
+      error: 'Request origin or client handshake header check failed.',
+      code: 'HANDSHAKE_ORIGIN_REJECTED',
+    });
+  }
+
+  req.workspaceActor = {
+    id: verified.claims.actor_id,
+    name: verified.claims.actor_name,
+    email: verified.claims.actor_email,
+    role: verified.claims.actor_role,
+  };
+  return next();
+}
+
 async function createServer() {
+  hydrateStoreFromDisk();
+
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '20mb' }));
+
+  // --- Liveness & Workspace Handshake ---
+  app.get('/api/health', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      api_version: API_VERSION,
+      server_time: new Date().toISOString(),
+      persistence: { driver: 'file-json', durable: true },
+    });
+  });
+
+  app.get('/api/handshake', (req: Request, res: Response) => {
+    const requestId = req.get('x-request-id');
+    if (requestId) {
+      res.setHeader('X-Request-Id', requestId);
+    }
+    res.setHeader('X-API-Version', API_VERSION);
+    res.setHeader('Cache-Control', 'no-store');
+
+    const actor = getActiveActor();
+    const { token, expiresAt } = signWorkspaceHandshake(actor, orgSettings.id);
+    res.json({
+      ok: true,
+      api_version: API_VERSION,
+      handshake_token: token,
+      expires_at: expiresAt,
+      server_time: new Date().toISOString(),
+      primary_portal_token: getPrimaryPortalToken(),
+      persistence: { driver: 'file-json', durable: true },
+      actor,
+      org: orgSettings,
+    });
+  });
+
+  // Protect all /api/* routes after /api/health and /api/handshake
+  app.use('/api', requireApiHandshake);
 
   // --- Dashboard ---
   app.get('/api/dashboard', (_req: Request, res: Response) => {
@@ -1159,7 +1348,7 @@ async function createServer() {
     res.json(list);
   });
 
-  app.post('/api/clients', (req: Request, res: Response) => {
+  app.post('/api/clients', (req: AuthedRequest, res: Response) => {
     const parsed = CreateClientInputSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({
@@ -1170,6 +1359,7 @@ async function createServer() {
       });
     }
 
+    const actorName = getActorName(req);
     const record: ClientRecord = {
       id: `cli_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
       name: parsed.data.name.trim(),
@@ -1185,22 +1375,24 @@ async function createServer() {
     pushAudit({
       client_id: record.id,
       engagement_id: null,
-      actor: 'Hannah Lindholm',
+      actor: actorName,
       action: 'created_client',
       target: record.name,
-      humanized: `Hannah Lindholm added client ${record.name}`,
+      humanized: `${actorName} added client ${record.name}`,
     });
+    saveStore();
 
     res.status(201).json(enrichClient(record));
   });
 
-  app.post('/api/clients/import', (req: Request, res: Response) => {
+  app.post('/api/clients/import', (req: AuthedRequest, res: Response) => {
     const schema = z.object({ rows: z.array(CsvImportRowPayloadSchema).min(1) });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ error: 'CSV rows contain invalid entries. Fix highlighted rows and retry.' });
     }
 
+    const actorName = getActorName(req);
     let created = 0;
     let updated = 0;
     let skipped = 0;
@@ -1246,11 +1438,12 @@ async function createServer() {
     pushAudit({
       client_id: null,
       engagement_id: null,
-      actor: 'Hannah Lindholm',
+      actor: actorName,
       action: 'csv_import',
       target: `${created} created, ${updated} updated`,
       humanized: `Imported clients CSV (${created} new, ${updated} updated, ${skipped} skipped)`,
     });
+    saveStore();
 
     res.json({
       created,
@@ -1281,6 +1474,69 @@ async function createServer() {
     });
   });
 
+  app.patch('/api/clients/:id', (req: AuthedRequest, res: Response) => {
+    const record = clientRecords.find((c) => c.id === req.params.id);
+    if (!record) {
+      return res.status(404).json({ error: 'Client not found.' });
+    }
+
+    const schema = z.object({
+      name: z.string().min(1).optional(),
+      contact_name: z.string().min(1).optional(),
+      email: z.string().email().optional(),
+      phone: z.string().optional(),
+      status: ClientStatusSchema.optional(),
+      reminders_paused: z.boolean().optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Check the client details and try again.' });
+    }
+
+    const actorName = getActorName(req);
+    if (parsed.data.name !== undefined) {
+      record.name = parsed.data.name.trim();
+      for (const item of requestItems) {
+        if (item.client_id === record.id) {
+          item.client_name = record.name;
+        }
+      }
+    }
+    if (parsed.data.contact_name !== undefined) record.contact_name = parsed.data.contact_name.trim();
+    if (parsed.data.email !== undefined) record.email = parsed.data.email.trim().toLowerCase();
+    if (parsed.data.phone !== undefined) record.phone = parsed.data.phone.trim();
+
+    if (parsed.data.status !== undefined && parsed.data.status !== record.status) {
+      record.status = parsed.data.status;
+      pushAudit({
+        client_id: record.id,
+        engagement_id: null,
+        actor: actorName,
+        action: record.status === 'archived' ? 'archived_client' : 'restored_client',
+        target: record.name,
+        humanized: `${actorName} ${record.status === 'archived' ? 'archived' : 'restored'} ${record.name}`,
+      });
+    }
+
+    if (
+      parsed.data.reminders_paused !== undefined &&
+      parsed.data.reminders_paused !== record.reminders_paused
+    ) {
+      record.reminders_paused = parsed.data.reminders_paused;
+      pushAudit({
+        client_id: record.id,
+        engagement_id: null,
+        actor: actorName,
+        action: record.reminders_paused ? 'paused_client_reminders' : 'resumed_client_reminders',
+        target: record.name,
+        humanized: `${actorName} ${record.reminders_paused ? 'paused' : 'resumed'} reminders for ${record.name}`,
+      });
+    }
+
+    saveStore();
+    res.json(enrichClient(record));
+  });
+
   // --- Engagements ---
   app.get('/api/engagements', (req: Request, res: Response) => {
     const search = String(req.query.search ?? '').trim().toLowerCase();
@@ -1306,7 +1562,7 @@ async function createServer() {
     res.json(list);
   });
 
-  app.post('/api/engagements', (req: Request, res: Response) => {
+  app.post('/api/engagements', (req: AuthedRequest, res: Response) => {
     const parsed = CreateEngagementInputSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ error: 'Enter a client, engagement name, type, and period.' });
@@ -1317,6 +1573,7 @@ async function createServer() {
       return res.status(404).json({ error: 'Selected client could not be found.' });
     }
 
+    const actorName = getActorName(req);
     const engagement: EngagementRecord = {
       id: `eng_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
       client_id: client.id,
@@ -1357,7 +1614,7 @@ async function createServer() {
           updated_at: new Date().toISOString(),
         }));
         for (const item of createdItems) {
-          pushItemHistory(item.id, `Created from template "${tpl.name}"`, 'Hannah Lindholm');
+          pushItemHistory(item.id, `Created from template "${tpl.name}"`, actorName);
         }
         requestItems = [...createdItems, ...requestItems];
       }
@@ -1366,11 +1623,12 @@ async function createServer() {
     pushAudit({
       client_id: client.id,
       engagement_id: engagement.id,
-      actor: 'Hannah Lindholm',
+      actor: actorName,
       action: 'created_engagement',
       target: engagement.name,
       humanized: `Created engagement ${engagement.name} for ${client.name}`,
     });
+    saveStore();
 
     res.status(201).json(enrichEngagement(engagement, true));
   });
@@ -1383,7 +1641,130 @@ async function createServer() {
     res.json(enrichEngagement(engagement, true));
   });
 
-  app.post('/api/engagements/:id/apply-template', (req: Request, res: Response) => {
+  app.patch('/api/engagements/:id', (req: AuthedRequest, res: Response) => {
+    const engagement = engagementRecords.find((e) => e.id === req.params.id);
+    if (!engagement) {
+      return res.status(404).json({ error: 'Engagement not found.' });
+    }
+
+    const schema = z.object({
+      name: z.string().min(1).optional(),
+      type: z.string().min(1).optional(),
+      period: z.string().min(1).optional(),
+      status: EngagementStatusSchema.optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Check the engagement details and try again.' });
+    }
+
+    const actorName = getActorName(req);
+    if (parsed.data.name !== undefined) {
+      engagement.name = parsed.data.name.trim();
+      for (const item of requestItems) {
+        if (item.engagement_id === engagement.id) {
+          item.engagement_name = engagement.name;
+        }
+      }
+    }
+    if (parsed.data.type !== undefined) engagement.type = parsed.data.type.trim();
+    if (parsed.data.period !== undefined) engagement.period = parsed.data.period.trim();
+
+    if (parsed.data.status !== undefined && parsed.data.status !== engagement.status) {
+      engagement.status = parsed.data.status;
+      pushAudit({
+        client_id: engagement.client_id,
+        engagement_id: engagement.id,
+        actor: actorName,
+        action: 'updated_engagement_status',
+        target: engagement.name,
+        humanized: `${actorName} updated ${engagement.name} status to ${engagement.status.replace('_', ' ')}`,
+      });
+    }
+
+    saveStore();
+    res.json(enrichEngagement(engagement, true));
+  });
+
+  app.post('/api/engagements/:id/rotate-link', (req: AuthedRequest, res: Response) => {
+    const engagement = engagementRecords.find((e) => e.id === req.params.id);
+    if (!engagement) return res.status(404).json({ error: 'Engagement not found.' });
+    const client = clientRecords.find((c) => c.id === engagement.client_id);
+    const actorName = getActorName(req);
+
+    engagement.public_token = generatePublicToken(client?.name ?? engagement.name);
+    engagement.token_expires_at = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
+    pushAudit({
+      client_id: engagement.client_id,
+      engagement_id: engagement.id,
+      actor: actorName,
+      action: 'rotated_portal_link',
+      target: engagement.name,
+      humanized: `${actorName} generated a fresh 30-day upload link for ${engagement.name}`,
+    });
+    saveStore();
+
+    res.json(enrichEngagement(engagement, true));
+  });
+
+  app.post('/api/engagements/:id/items', (req: AuthedRequest, res: Response) => {
+    const engagement = engagementRecords.find((e) => e.id === req.params.id);
+    if (!engagement) return res.status(404).json({ error: 'Engagement not found.' });
+
+    const schema = z.object({
+      label: z.string().min(1, 'Item label is required').max(180),
+      description: z.string().max(600).optional().default(''),
+      required: z.boolean().optional().default(true),
+      accepted_types: z.array(AcceptedFileTypeSchema).min(1).optional().default(['pdf']),
+      due_offset_days: z.number().int().min(0).max(365).optional().default(7),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Enter a valid item label and file type.' });
+    }
+
+    const client = clientRecords.find((c) => c.id === engagement.client_id);
+    const actorName = getActorName(req);
+    const nowIso = new Date().toISOString();
+
+    const item: RequestItem = {
+      id: `req_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      engagement_id: engagement.id,
+      client_id: engagement.client_id,
+      client_name: client?.name ?? 'Client',
+      engagement_name: engagement.name,
+      label: parsed.data.label.trim(),
+      description: parsed.data.description.trim(),
+      required: parsed.data.required,
+      accepted_types: parsed.data.accepted_types,
+      status: 'requested',
+      due_at: new Date(Date.now() + parsed.data.due_offset_days * 24 * 60 * 60 * 1000).toISOString(),
+      upload_count: 0,
+      rejection_reason: null,
+      assignee_id: teamMembers[0]?.id ?? null,
+      assignee_name: teamMembers[0]?.name ?? null,
+      completed_at: null,
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+
+    requestItems = [...requestItems, item];
+    pushItemHistory(item.id, `Added custom request "${item.label}"`, actorName);
+    pushAudit({
+      client_id: engagement.client_id,
+      engagement_id: engagement.id,
+      actor: actorName,
+      action: 'added_request_item',
+      target: item.label,
+      humanized: `${actorName} requested ${item.label} for ${engagement.name}`,
+    });
+    saveStore();
+
+    res.status(201).json(enrichEngagement(engagement, true));
+  });
+
+  app.post('/api/engagements/:id/apply-template', (req: AuthedRequest, res: Response) => {
     const engagement = engagementRecords.find((e) => e.id === req.params.id);
     if (!engagement) return res.status(404).json({ error: 'Engagement not found.' });
 
@@ -1392,6 +1773,7 @@ async function createServer() {
     if (!tpl) return res.status(404).json({ error: 'Template not found.' });
 
     const client = clientRecords.find((c) => c.id === engagement.client_id);
+    const actorName = getActorName(req);
     const now = Date.now();
     const appended: RequestItem[] = tpl.items.map((ti, idx) => ({
       id: `req_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 5)}`,
@@ -1414,57 +1796,97 @@ async function createServer() {
       updated_at: new Date().toISOString(),
     }));
     for (const item of appended) {
-      pushItemHistory(item.id, `Added via template "${tpl.name}"`, 'Hannah Lindholm');
+      pushItemHistory(item.id, `Added via template "${tpl.name}"`, actorName);
     }
     requestItems = [...requestItems, ...appended];
 
     pushAudit({
       client_id: engagement.client_id,
       engagement_id: engagement.id,
-      actor: 'Hannah Lindholm',
+      actor: actorName,
       action: 'applied_template',
       target: tpl.name,
       humanized: `Applied template "${tpl.name}" to ${engagement.name}`,
     });
+    saveStore();
 
     res.json(enrichEngagement(engagement, true));
   });
 
-  app.post('/api/engagements/:id/remind', (req: Request, res: Response) => {
+  app.post('/api/engagements/:id/remind', (req: AuthedRequest, res: Response) => {
     const engagement = engagementRecords.find((e) => e.id === req.params.id);
     if (!engagement) return res.status(404).json({ error: 'Engagement not found.' });
     const client = clientRecords.find((c) => c.id === engagement.client_id);
+    const actorName = getActorName(req);
 
     const audit = pushAudit({
       client_id: engagement.client_id,
       engagement_id: engagement.id,
-      actor: 'Hannah Lindholm',
+      actor: actorName,
       action: 'reminded',
       target: engagement.name,
       humanized: `Sent upload reminder to ${client?.name ?? 'client'} for ${engagement.name}`,
     });
+    saveStore();
 
     res.json({ sent_at: audit.created_at, audit });
   });
 
-  app.patch('/api/engagements/:id/reminders', (req: Request, res: Response) => {
+  app.patch('/api/engagements/:id/reminders', (req: AuthedRequest, res: Response) => {
     const engagement = engagementRecords.find((e) => e.id === req.params.id);
     if (!engagement) return res.status(404).json({ error: 'Engagement not found.' });
 
     const paused = Boolean(req.body?.paused);
     engagement.reminders_paused = paused;
     const client = clientRecords.find((c) => c.id === engagement.client_id);
+    const actorName = getActorName(req);
 
     pushAudit({
       client_id: engagement.client_id,
       engagement_id: engagement.id,
-      actor: 'Hannah Lindholm',
+      actor: actorName,
       action: paused ? 'paused_reminders' : 'resumed_reminders',
       target: engagement.name,
       humanized: `${paused ? 'Paused' : 'Resumed'} reminders for ${client?.name ?? 'client'}`,
     });
+    saveStore();
 
     res.json(enrichEngagement(engagement, true));
+  });
+
+  app.get('/api/engagements/:id/export', (req: AuthedRequest, res: Response) => {
+    const engagement = engagementRecords.find((e) => e.id === req.params.id);
+    if (!engagement) return res.status(404).json({ error: 'Engagement not found.' });
+
+    const enriched = enrichEngagement(engagement, true);
+    const format = String(req.query.format ?? 'csv').toLowerCase();
+    const safeSlug = engagement.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || engagement.id;
+
+    if (format === 'json') {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeSlug}-checklist.json"`);
+      return res.send(JSON.stringify({ exported_at: new Date().toISOString(), org: orgSettings.name, engagement: enriched }, null, 2));
+    }
+
+    const header = ['Item', 'Required', 'Status', 'Due Date', 'Uploads', 'Assignee', 'Rejection Reason'];
+    const lines = [
+      header.join(','),
+      ...(enriched.items ?? []).map((item) =>
+        [
+          escapeCsvCell(item.label),
+          escapeCsvCell(item.required ? 'Yes' : 'No'),
+          escapeCsvCell(item.status),
+          escapeCsvCell(item.due_at.slice(0, 10)),
+          escapeCsvCell(item.upload_count),
+          escapeCsvCell(item.assignee_name ?? 'Unassigned'),
+          escapeCsvCell(item.rejection_reason ?? ''),
+        ].join(',')
+      ),
+    ];
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeSlug}-checklist.csv"`);
+    return res.send(lines.join('\n'));
   });
 
   // --- Requests ---
@@ -1505,7 +1927,7 @@ async function createServer() {
     res.json(hydrateRequestItem(item));
   });
 
-  app.patch('/api/requests/:id/status', (req: Request, res: Response) => {
+  app.patch('/api/requests/:id/status', (req: AuthedRequest, res: Response) => {
     const item = requestItems.find((i) => i.id === req.params.id);
     if (!item) return res.status(404).json({ error: 'Request item not found.' });
 
@@ -1520,6 +1942,7 @@ async function createServer() {
       return res.status(400).json({ error: 'Add a plain-language rejection reason so the client knows what to resubmit.' });
     }
 
+    const actorName = getActorName(req);
     item.status = nextStatus;
     item.rejection_reason = nextStatus === 'rejected' ? reason : null;
     item.completed_at = nextStatus === 'complete' ? new Date().toISOString() : null;
@@ -1530,49 +1953,53 @@ async function createServer() {
       nextStatus === 'rejected'
         ? `Marked rejected: "${reason}"`
         : `Status changed to ${nextStatus.replace('_', ' ')}`,
-      'Hannah Lindholm'
+      actorName
     );
 
     pushAudit({
       client_id: item.client_id,
       engagement_id: item.engagement_id,
-      actor: 'Hannah Lindholm',
+      actor: actorName,
       action: nextStatus,
       target: item.label,
       humanized:
         nextStatus === 'complete'
-          ? `Hannah Lindholm marked ${item.label} complete`
+          ? `${actorName} marked ${item.label} complete`
           : nextStatus === 'rejected'
-          ? `Hannah Lindholm rejected ${item.label} for ${item.client_name}`
-          : `Hannah Lindholm moved ${item.label} to ${nextStatus.replace('_', ' ')}`,
+          ? `${actorName} rejected ${item.label} for ${item.client_name}`
+          : `${actorName} moved ${item.label} to ${nextStatus.replace('_', ' ')}`,
     });
+    saveStore();
 
     res.json(hydrateRequestItem(item));
   });
 
-  app.post('/api/requests/:id/remind', (req: Request, res: Response) => {
+  app.post('/api/requests/:id/remind', (req: AuthedRequest, res: Response) => {
     const item = requestItems.find((i) => i.id === req.params.id);
     if (!item) return res.status(404).json({ error: 'Request item not found.' });
+    const actorName = getActorName(req);
 
-    pushItemHistory(item.id, `Reminder sent to ${item.client_name}`, 'Hannah Lindholm');
+    pushItemHistory(item.id, `Reminder sent to ${item.client_name}`, actorName);
     const audit = pushAudit({
       client_id: item.client_id,
       engagement_id: item.engagement_id,
-      actor: 'Hannah Lindholm',
+      actor: actorName,
       action: 'reminded',
       target: item.label,
       humanized: `Sent reminder to ${item.client_name} for ${item.label}`,
     });
+    saveStore();
 
     res.json({ sent_at: audit.created_at, item: hydrateRequestItem(item) });
   });
 
-  app.patch('/api/requests/:id/reassign', (req: Request, res: Response) => {
+  app.patch('/api/requests/:id/reassign', (req: AuthedRequest, res: Response) => {
     const item = requestItems.find((i) => i.id === req.params.id);
     if (!item) return res.status(404).json({ error: 'Request item not found.' });
 
     const assigneeId = req.body?.assignee_id ? String(req.body.assignee_id) : null;
     const member = assigneeId ? teamMembers.find((m) => m.id === assigneeId) : null;
+    const actorName = getActorName(req);
 
     item.assignee_id = member?.id ?? null;
     item.assignee_name = member?.name ?? null;
@@ -1581,13 +2008,14 @@ async function createServer() {
     pushItemHistory(
       item.id,
       member ? `Reassigned to ${member.name}` : 'Unassigned',
-      'Hannah Lindholm'
+      actorName
     );
+    saveStore();
 
     res.json(hydrateRequestItem(item));
   });
 
-  app.post('/api/requests/:id/notes', (req: Request, res: Response) => {
+  app.post('/api/requests/:id/notes', (req: AuthedRequest, res: Response) => {
     const item = requestItems.find((i) => i.id === req.params.id);
     if (!item) return res.status(404).json({ error: 'Request item not found.' });
 
@@ -1596,20 +2024,22 @@ async function createServer() {
       return res.status(400).json({ error: 'Enter a note between 1 and 1000 characters.' });
     }
 
+    const actorName = getActorName(req);
     const note: ItemNote = {
       id: `note_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
       request_item_id: item.id,
-      author: 'Hannah Lindholm',
+      author: actorName,
       body,
       created_at: new Date().toISOString(),
     };
     notesByItem.set(item.id, [note, ...(notesByItem.get(item.id) ?? [])]);
-    pushItemHistory(item.id, 'Added an internal note', 'Hannah Lindholm');
+    pushItemHistory(item.id, 'Added an internal note', actorName);
+    saveStore();
 
     res.status(201).json(note);
   });
 
-  app.post('/api/requests/bulk', (req: Request, res: Response) => {
+  app.post('/api/requests/bulk', (req: AuthedRequest, res: Response) => {
     const schema = z.object({
       item_ids: z.array(z.string()).min(1),
       action: z.enum(['remind', 'complete', 'reassign']),
@@ -1620,6 +2050,7 @@ async function createServer() {
       return res.status(400).json({ error: 'Select at least one item and a valid action.' });
     }
 
+    const actorName = getActorName(req);
     const { item_ids, action, assignee_id } = parsed.data;
     const member = assignee_id ? teamMembers.find((m) => m.id === assignee_id) : null;
     const updated: RequestItem[] = [];
@@ -1633,9 +2064,9 @@ async function createServer() {
         item.rejection_reason = null;
         item.completed_at = new Date().toISOString();
         item.updated_at = new Date().toISOString();
-        pushItemHistory(item.id, 'Marked complete via bulk action', 'Hannah Lindholm');
+        pushItemHistory(item.id, 'Marked complete via bulk action', actorName);
       } else if (action === 'remind') {
-        pushItemHistory(item.id, `Bulk reminder sent to ${item.client_name}`, 'Hannah Lindholm');
+        pushItemHistory(item.id, `Bulk reminder sent to ${item.client_name}`, actorName);
       } else if (action === 'reassign') {
         item.assignee_id = member?.id ?? null;
         item.assignee_name = member?.name ?? null;
@@ -1643,7 +2074,7 @@ async function createServer() {
         pushItemHistory(
           item.id,
           member ? `Reassigned to ${member.name}` : 'Cleared assignee',
-          'Hannah Lindholm'
+          actorName
         );
       }
       updated.push(hydrateRequestItem(item));
@@ -1652,7 +2083,7 @@ async function createServer() {
     pushAudit({
       client_id: null,
       engagement_id: null,
-      actor: 'Hannah Lindholm',
+      actor: actorName,
       action: `bulk_${action}`,
       target: `${updated.length} items`,
       humanized:
@@ -1662,6 +2093,7 @@ async function createServer() {
           ? `Sent reminders for ${updated.length} request items`
           : `Reassigned ${updated.length} request items to ${member?.name ?? 'Unassigned'}`,
     });
+    saveStore();
 
     res.json({ updated });
   });
@@ -1677,7 +2109,7 @@ async function createServer() {
     res.json(tpl);
   });
 
-  app.post('/api/templates', (req: Request, res: Response) => {
+  app.post('/api/templates', (req: AuthedRequest, res: Response) => {
     const schema = z.object({
       name: z.string().min(1),
       type: z.string().min(1),
@@ -1708,6 +2140,7 @@ async function createServer() {
       ],
     };
     templates = [created, ...templates];
+    saveStore();
     res.status(201).json(created);
   });
 
@@ -1741,6 +2174,7 @@ async function createServer() {
       updated_at: new Date().toISOString(),
     };
     templates[idx] = updated;
+    saveStore();
     res.json(updated);
   });
 
@@ -1748,6 +2182,7 @@ async function createServer() {
     const idx = templates.findIndex((t) => t.id === req.params.id);
     if (idx < 0) return res.status(404).json({ error: 'Template not found.' });
     templates.splice(idx, 1);
+    saveStore();
     res.status(204).end();
   });
 
@@ -1849,7 +2284,7 @@ async function createServer() {
     res.json({ retainers: filtered, summary });
   });
 
-  app.post('/api/retainers', (req: Request, res: Response) => {
+  app.post('/api/retainers', (req: AuthedRequest, res: Response) => {
     const parsed = CreateRetainerInputSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({
@@ -1865,6 +2300,7 @@ async function createServer() {
       return res.status(404).json({ error: 'Selected client could not be found.' });
     }
 
+    const actorName = getActorName(req);
     const dueIso = new Date(parsed.data.next_due_at).toISOString();
     const record: RetainerRecord = {
       id: `ret_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
@@ -1886,16 +2322,17 @@ async function createServer() {
     pushAudit({
       client_id: client.id,
       engagement_id: null,
-      actor: 'Hannah Lindholm',
+      actor: actorName,
       action: 'created_retainer',
       target: record.title,
       humanized: `Added recurring retainer "${record.title}" for ${client.name}`,
     });
+    saveStore();
 
     res.status(201).json(enrichRetainer(record));
   });
 
-  app.patch('/api/retainers/:id', (req: Request, res: Response) => {
+  app.patch('/api/retainers/:id', (req: AuthedRequest, res: Response) => {
     const record = retainerRecords.find((r) => r.id === req.params.id);
     if (!record) return res.status(404).json({ error: 'Retainer schedule not found.' });
 
@@ -1913,6 +2350,7 @@ async function createServer() {
       return res.status(400).json({ error: 'Check the retainer details and try again.' });
     }
 
+    const actorName = getActorName(req);
     if (parsed.data.title !== undefined) record.title = parsed.data.title.trim();
     if (parsed.data.cadence !== undefined) record.cadence = parsed.data.cadence;
     if (parsed.data.amount_cents !== undefined) record.amount_cents = parsed.data.amount_cents;
@@ -1931,20 +2369,22 @@ async function createServer() {
       pushAudit({
         client_id: record.client_id,
         engagement_id: null,
-        actor: 'Hannah Lindholm',
+        actor: actorName,
         action: record.reminders_paused ? 'paused_retainer_reminders' : 'resumed_retainer_reminders',
         target: record.title,
         humanized: `${record.reminders_paused ? 'Paused' : 'Resumed'} billing reminders for ${client?.name ?? 'client'} (${record.title})`,
       });
     }
 
+    saveStore();
     res.json(enrichRetainer(record));
   });
 
-  app.post('/api/retainers/:id/remind', (req: Request, res: Response) => {
+  app.post('/api/retainers/:id/remind', (req: AuthedRequest, res: Response) => {
     const record = retainerRecords.find((r) => r.id === req.params.id);
     if (!record) return res.status(404).json({ error: 'Retainer schedule not found.' });
     const client = clientRecords.find((c) => c.id === record.client_id);
+    const actorName = getActorName(req);
 
     record.last_reminded_at = new Date().toISOString();
     record.reminder_count += 1;
@@ -1952,19 +2392,21 @@ async function createServer() {
     const audit = pushAudit({
       client_id: record.client_id,
       engagement_id: null,
-      actor: 'Hannah Lindholm',
+      actor: actorName,
       action: 'reminded_retainer',
       target: record.title,
       humanized: `Sent recurring payment reminder to ${client?.name ?? 'client'} for ${record.title}`,
     });
+    saveStore();
 
     res.json({ sent_at: audit.created_at, retainer: enrichRetainer(record), audit });
   });
 
-  app.post('/api/retainers/:id/mark-paid', (req: Request, res: Response) => {
+  app.post('/api/retainers/:id/mark-paid', (req: AuthedRequest, res: Response) => {
     const record = retainerRecords.find((r) => r.id === req.params.id);
     if (!record) return res.status(404).json({ error: 'Retainer schedule not found.' });
     const client = clientRecords.find((c) => c.id === record.client_id);
+    const actorName = getActorName(req);
 
     record.last_paid_at = new Date().toISOString();
     record.next_due_at = advanceDueDate(record.next_due_at, record.cadence);
@@ -1972,16 +2414,17 @@ async function createServer() {
     const audit = pushAudit({
       client_id: record.client_id,
       engagement_id: null,
-      actor: 'Hannah Lindholm',
+      actor: actorName,
       action: 'retainer_paid',
       target: record.title,
       humanized: `Recorded payment for ${client?.name ?? 'client'} — ${record.title}`,
     });
+    saveStore();
 
     res.json({ retainer: enrichRetainer(record), audit });
   });
 
-  app.post('/api/retainers/bulk', (req: Request, res: Response) => {
+  app.post('/api/retainers/bulk', (req: AuthedRequest, res: Response) => {
     const schema = z.object({
       retainer_ids: z.array(z.string()).min(1),
       action: z.enum(['remind', 'pause', 'resume']),
@@ -1991,6 +2434,7 @@ async function createServer() {
       return res.status(400).json({ error: 'Select at least one retainer schedule.' });
     }
 
+    const actorName = getActorName(req);
     const updated: Retainer[] = [];
     for (const id of parsed.data.retainer_ids) {
       const record = retainerRecords.find((r) => r.id === id);
@@ -2009,7 +2453,7 @@ async function createServer() {
     pushAudit({
       client_id: null,
       engagement_id: null,
-      actor: 'Hannah Lindholm',
+      actor: actorName,
       action: `bulk_retainer_${parsed.data.action}`,
       target: `${updated.length} retainers`,
       humanized:
@@ -2019,14 +2463,25 @@ async function createServer() {
           ? `Paused billing reminders for ${updated.length} retainers`
           : `Resumed billing reminders for ${updated.length} retainers`,
     });
+    saveStore();
 
     res.json({ updated });
   });
 
-  app.delete('/api/retainers/:id', (req: Request, res: Response) => {
+  app.delete('/api/retainers/:id', (req: AuthedRequest, res: Response) => {
     const idx = retainerRecords.findIndex((r) => r.id === req.params.id);
     if (idx < 0) return res.status(404).json({ error: 'Retainer schedule not found.' });
-    retainerRecords.splice(idx, 1);
+    const [removed] = retainerRecords.splice(idx, 1);
+    const actorName = getActorName(req);
+    pushAudit({
+      client_id: removed.client_id,
+      engagement_id: null,
+      actor: actorName,
+      action: 'deleted_retainer',
+      target: removed.title,
+      humanized: `${actorName} removed retainer schedule "${removed.title}"`,
+    });
+    saveStore();
     res.status(204).end();
   });
 
@@ -2047,6 +2502,7 @@ async function createServer() {
     const header = [
       'Client',
       'Active Engagements',
+      `Monthly Retainer (${orgSettings.currency})`,
       'Outstanding Items',
       'Overdue Items',
       'Avg Days to Complete',
@@ -2058,6 +2514,7 @@ async function createServer() {
         [
           escapeCsvCell(row.client_name),
           escapeCsvCell(row.active_engagements),
+          escapeCsvCell(((row.monthly_recurring_cents ?? 0) / 100).toFixed(2)),
           escapeCsvCell(row.outstanding_count),
           escapeCsvCell(row.overdue_count),
           escapeCsvCell(row.avg_days_to_complete),
@@ -2076,7 +2533,7 @@ async function createServer() {
     res.json({ org: orgSettings, team: teamMembers });
   });
 
-  app.patch('/api/settings/org', (req: Request, res: Response) => {
+  app.patch('/api/settings/org', (req: AuthedRequest, res: Response) => {
     const candidate = { ...orgSettings, ...req.body };
     const parsed = OrgSettingsSchema.safeParse(candidate);
     if (!parsed.success) {
@@ -2091,10 +2548,11 @@ async function createServer() {
       return res.status(400).json({ error: 'Logo must be a valid image upload or HTTPS image URL.' });
     }
     orgSettings = parsed.data;
+    saveStore();
     res.json(orgSettings);
   });
 
-  app.post('/api/settings/team', (req: Request, res: Response) => {
+  app.post('/api/settings/team', (req: AuthedRequest, res: Response) => {
     const schema = z.object({
       name: z.string().min(1, 'Enter the team member’s full name'),
       email: z.string().email('Enter a valid work email address'),
@@ -2127,6 +2585,7 @@ async function createServer() {
       status: 'invited',
     };
     teamMembers = [...teamMembers, invited];
+    saveStore();
     res.status(201).json(invited);
   });
 
@@ -2137,6 +2596,7 @@ async function createServer() {
     const roleParsed = TeamRoleSchema.safeParse(req.body?.role);
     if (!roleParsed.success) return res.status(400).json({ error: 'Invalid role selected.' });
     member.role = roleParsed.data;
+    saveStore();
     res.json(member);
   });
 
@@ -2147,6 +2607,7 @@ async function createServer() {
       return res.status(400).json({ error: 'Keep at least one administrator on the team.' });
     }
     teamMembers.splice(idx, 1);
+    saveStore();
     res.status(204).end();
   });
 
@@ -2170,9 +2631,11 @@ async function createServer() {
         client: null,
         engagement: null,
         items: [],
+        portal_session_token: signPortalHandshake(token, 'invalid'),
       });
     }
 
+    const portalSessionToken = signPortalHandshake(token, engagement.id);
     const isExpired = new Date(engagement.token_expires_at).getTime() < Date.now();
     if (isExpired) {
       const client = clientRecords.find((c) => c.id === engagement.client_id);
@@ -2192,11 +2655,13 @@ async function createServer() {
           last_used_at: engagement.last_used_at,
         },
         items: [],
+        portal_session_token: portalSessionToken,
       });
     }
 
     // Server-side update of last_used_at on valid portal load
     engagement.last_used_at = new Date().toISOString();
+    saveStore();
     const client = clientRecords.find((c) => c.id === engagement.client_id);
     const items = requestItems
       .filter((item) => item.engagement_id === engagement.id)
@@ -2218,6 +2683,7 @@ async function createServer() {
         last_used_at: engagement.last_used_at,
       },
       items,
+      portal_session_token: portalSessionToken,
     });
   });
 
@@ -2228,6 +2694,14 @@ async function createServer() {
     }
 
     const { token, request_item_id, filename, mime_type, size_bytes, data_url, note } = parsed.data;
+    const portalHandshake = req.get('x-portal-handshake')?.trim() ?? '';
+    if (!verifyRequestOriginAndHeader(req) || !verifyPortalHandshake(portalHandshake, token)) {
+      return res.status(401).json({
+        error: 'Portal upload handshake expired. Refreshing session…',
+        code: 'PORTAL_HANDSHAKE_REQUIRED',
+      });
+    }
+
     const engagement = engagementRecords.find((e) => e.public_token === token);
     if (!engagement || new Date(engagement.token_expires_at).getTime() < Date.now()) {
       return res.status(403).json({ error: 'This upload link has expired. Request a new link from your advisor.' });
@@ -2276,6 +2750,7 @@ async function createServer() {
       target: item.label,
       humanized: `${item.client_name} uploaded ${item.label}`,
     });
+    saveStore();
 
     res.status(201).json({ item: hydrateRequestItem(item) });
   });
@@ -2283,6 +2758,14 @@ async function createServer() {
   app.post('/public/request-link', (req: Request, res: Response) => {
     const token = String(req.body?.token ?? '').trim();
     const email = String(req.body?.email ?? '').trim();
+    const portalHandshake = req.get('x-portal-handshake')?.trim() ?? '';
+    if (!verifyRequestOriginAndHeader(req) || !verifyPortalHandshake(portalHandshake, token)) {
+      return res.status(401).json({
+        error: 'Portal handshake expired. Refreshing session…',
+        code: 'PORTAL_HANDSHAKE_REQUIRED',
+      });
+    }
+
     const engagement = engagementRecords.find((e) => e.public_token === token);
 
     pushAudit({
@@ -2293,6 +2776,7 @@ async function createServer() {
       target: engagement?.name ?? 'Upload portal',
       humanized: `Client requested a fresh upload link${engagement ? ` for ${engagement.name}` : ''}`,
     });
+    saveStore();
 
     res.json({
       ok: true,

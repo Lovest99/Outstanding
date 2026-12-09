@@ -110,7 +110,7 @@ export function EngagementsPage() {
           </p>
         </div>
 
-        <Button variant="primary" onClick={() => setNewOpen(true)}>
+        <Button variant="primary" onClick={() => setNewOpen(true)} className="w-full sm:w-auto">
           <Plus className="h-4 w-4" aria-hidden="true" />
           New engagement
         </Button>

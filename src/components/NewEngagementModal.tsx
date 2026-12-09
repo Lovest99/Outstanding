@@ -99,7 +99,7 @@ export function NewEngagementModal({
       open={open}
       onClose={onClose}
       title="New engagement"
-      description="Create a document collection checklist and generate a unique client upload link."
+      description="Create a checklist and generate a unique client upload link."
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={submitting}>
@@ -111,7 +111,7 @@ export function NewEngagementModal({
         </>
       }
     >
-      <form id="new-engagement-form" onSubmit={handleSubmit} className="space-y-4">
+      <form id="new-engagement-form" onSubmit={handleSubmit} className="space-y-2.5">
         <Select
           label="Client"
           value={clientId}
@@ -127,24 +127,24 @@ export function NewEngagementModal({
           onChange={(e) => setName(e.target.value)}
           error={errors.name}
         />
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-2 gap-2.5">
           <Input
             label="Type"
-            placeholder="e.g. Tax Preparation"
+            placeholder="Tax Preparation"
             value={type}
             onChange={(e) => setType(e.target.value)}
             error={errors.type}
           />
           <Input
             label="Period"
-            placeholder="e.g. FY 2026 or Q4 2026"
+            placeholder="FY 2026"
             value={period}
             onChange={(e) => setPeriod(e.target.value)}
             error={errors.period}
           />
         </div>
         <Select
-          label="Start from template (optional)"
+          label="Template (optional)"
           value={templateId}
           onChange={(e) => setTemplateId(e.target.value)}
           options={[

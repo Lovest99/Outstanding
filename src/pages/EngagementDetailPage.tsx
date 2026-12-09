@@ -9,11 +9,13 @@ import {
   FileStack,
   PauseCircle,
   PlayCircle,
+  RefreshCw,
   Send,
   UserCheck,
 } from 'lucide-react';
 import type {
   Engagement,
+  EngagementStatus,
   RequestItem,
   TeamMember,
   Template,
@@ -270,6 +272,63 @@ export function EngagementDetailPage() {
     });
   };
 
+  const handleExportCsv = async () => {
+    if (!engagement) return;
+    try {
+      await outstandingApi.downloadEngagementExport(engagement.id, 'csv');
+      pushToast({
+        tone: 'success',
+        title: 'Exported engagement checklist CSV',
+      });
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Export failed',
+        description: err instanceof Error ? err.message : 'Please try again.',
+      });
+    }
+  };
+
+  const handleStatusChange = async (nextStatus: EngagementStatus) => {
+    if (!engagement || nextStatus === engagement.status) return;
+    const previous = engagement;
+    setEngagement({ ...engagement, status: nextStatus });
+    try {
+      const saved = await outstandingApi.updateEngagement(engagement.id, { status: nextStatus });
+      setEngagement(saved);
+      pushToast({
+        tone: 'success',
+        title: `Engagement marked ${nextStatus.replace('_', ' ')}`,
+      });
+    } catch (err) {
+      setEngagement(previous);
+      pushToast({
+        tone: 'error',
+        title: 'Status update failed',
+        description: err instanceof Error ? err.message : 'Please try again.',
+      });
+    }
+  };
+
+  const handleRotatePortalLink = async () => {
+    if (!engagement) return;
+    try {
+      const updated = await outstandingApi.rotateEngagementLink(engagement.id);
+      setEngagement(updated);
+      pushToast({
+        tone: 'success',
+        title: 'Issued fresh 30-day upload link',
+        description: 'Previous portal link is now replaced.',
+      });
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Could not rotate link',
+        description: err instanceof Error ? err.message : 'Please try again.',
+      });
+    }
+  };
+
   const toggleSelect = (itemId: string) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -449,6 +508,20 @@ export function EngagementDetailPage() {
           </div>
 
           <div className="no-print flex flex-wrap items-center gap-2">
+            <div className="w-36">
+              <Select
+                aria-label="Engagement status"
+                value={engagement.status}
+                onChange={(e) => void handleStatusChange(e.target.value as EngagementStatus)}
+                options={[
+                  { value: 'active', label: 'Active' },
+                  { value: 'in_review', label: 'In review' },
+                  { value: 'completed', label: 'Completed' },
+                  { value: 'paused', label: 'Paused' },
+                ]}
+                className="min-h-[36px] py-1 text-xs"
+              />
+            </div>
             <Button variant="secondary" size="sm" onClick={() => setApplyModalOpen(true)}>
               <FileStack className="h-3.5 w-3.5" aria-hidden="true" />
               Apply template
@@ -465,9 +538,17 @@ export function EngagementDetailPage() {
               )}
               {engagement.reminders_paused ? 'Resume reminders' : 'Pause reminders'}
             </Button>
+            <Button variant="secondary" size="sm" onClick={() => void handleRotatePortalLink()}>
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Refresh link
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => void handleExportCsv()}>
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              Export CSV
+            </Button>
             <Button variant="secondary" size="sm" onClick={handleExportPdf}>
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              Export PDF
+              Print PDF
             </Button>
             <Button variant="primary" size="sm" onClick={() => setShareOpen(true)}>
               <Send className="h-3.5 w-3.5" aria-hidden="true" />

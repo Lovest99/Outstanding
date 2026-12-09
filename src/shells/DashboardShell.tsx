@@ -14,7 +14,7 @@ import {
   LayoutGrid,
   ChevronRight,
 } from 'lucide-react';
-import { Button, Modal, OrgLogo, cn } from '@/packages/ui';
+import { Button, Modal, OrgLogo, OutstandingLogo, cn } from '@/packages/ui';
 import { useOrg } from '@/src/context/OrgContext';
 import { CommandPalette } from '@/src/components/CommandPalette';
 
@@ -51,23 +51,6 @@ const MOBILE_MORE_ITEMS: NavItem[] = [
   NAV_ITEMS[7], // Settings
 ];
 
-function OutstandingMark() {
-  return (
-    <svg
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <rect width="24" height="24" rx="6" fill="#1E3A5F" />
-      <rect x="5.5" y="5.5" width="13" height="13" rx="3.5" stroke="#FFFFFF" strokeWidth="1.75" />
-      <path d="M9.5 12.2L11.2 13.9L14.8 10.1" stroke="#FFFFFF" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 function getBreadcrumbTrail(pathname: string): Array<{ label: string; to?: string }> {
   if (pathname === '/app' || pathname === '/app/') return [{ label: 'Dashboard' }];
   if (pathname.startsWith('/app/clients/')) {
@@ -91,9 +74,10 @@ function getBreadcrumbTrail(pathname: string): Array<{ label: string; to?: strin
 
 export function DashboardShell() {
   const location = useLocation();
-  const { org } = useOrg();
+  const { org, primaryPortalToken } = useOrg();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const previewPortalPath = `/p/${primaryPortalToken ?? 'alder-meridian-fy26-9x2k'}`;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -137,7 +121,7 @@ export function DashboardShell() {
             to="/app"
             className="inline-flex items-center gap-2.5 font-display text-[17px] font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] rounded-md"
           >
-            <OutstandingMark />
+            <OutstandingLogo variant="app-icon" size="sm" alt="Outstanding" />
             <span>Outstanding</span>
           </Link>
         </div>
@@ -171,9 +155,9 @@ export function DashboardShell() {
           })}
         </nav>
 
-        <div className="border-t border-slate-200/85 p-3 space-y-2.5">
+        <div className="border-t border-slate-200/85 p-3 space-y-2">
           <Link
-            to="/p/alder-meridian-fy26-9x2k"
+            to={previewPortalPath}
             className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/85 bg-[#F7F8FA] px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
           >
             <span className="truncate">Preview client portal</span>
@@ -199,6 +183,13 @@ export function DashboardShell() {
               </p>
             </div>
           </Link>
+
+          <div className="px-2 pt-0.5 flex items-center justify-between text-[11px] text-slate-400">
+            <Link to="/" className="hover:text-slate-700 hover:underline underline-offset-2">
+              Product overview
+            </Link>
+            <span>Workspace</span>
+          </div>
         </div>
       </aside>
 
@@ -251,7 +242,7 @@ export function DashboardShell() {
             to="/app"
             className="inline-flex items-center gap-2 font-display text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
           >
-            <OutstandingMark />
+            <OutstandingLogo variant="app-icon" size="sm" alt="Outstanding" />
             <span>Outstanding</span>
           </Link>
 
@@ -352,7 +343,7 @@ export function DashboardShell() {
         description={org?.name ?? 'Alder & Reid Advisory'}
         size="sm"
       >
-        <div className="space-y-1.5 pb-2">
+        <div className="space-y-1.5">
           {MOBILE_MORE_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = isActive(item);
@@ -362,7 +353,7 @@ export function DashboardShell() {
                 to={item.to}
                 onClick={() => setMobileMenuOpen(false)}
                 className={cn(
-                  'flex items-center justify-between gap-3 rounded-lg px-3.5 py-3 min-h-[44px] text-sm font-medium transition-colors',
+                  'flex items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 min-h-[42px] text-sm font-medium transition-colors',
                   active
                     ? 'bg-[#1E3A5F] text-white'
                     : 'bg-slate-50/70 text-slate-800 hover:bg-slate-100'
@@ -383,14 +374,22 @@ export function DashboardShell() {
             );
           })}
 
-          <div className="pt-2 mt-2 border-t border-slate-200/80">
+          <div className="pt-2 mt-1.5 border-t border-slate-200/80 space-y-1.5">
             <Link
-              to="/p/alder-meridian-fy26-9x2k"
+              to={previewPortalPath}
               onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3.5 py-3 min-h-[44px] text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+              className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3.5 py-2.5 min-h-[42px] text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
             >
               <span>Preview client portal</span>
               <ExternalLink className="h-4 w-4 text-slate-400" aria-hidden="true" />
+            </Link>
+            <Link
+              to="/"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center justify-between gap-3 rounded-lg px-3.5 py-2 min-h-[40px] text-xs font-medium text-slate-500 hover:text-slate-900 hover:bg-slate-50 transition-colors"
+            >
+              <span>Product overview</span>
+              <ChevronRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
             </Link>
           </div>
         </div>

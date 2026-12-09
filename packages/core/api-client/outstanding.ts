@@ -1,14 +1,18 @@
 import {
+  type AcceptedFileType,
   type AuditLogEntry,
   type BillingCadence,
   type Client,
   type ClientDetail,
+  type ClientStatus,
   type CreateClientInput,
   type CreateEngagementInput,
   type CreateRetainerInput,
   type CsvImportRowPayload,
   type DashboardSummary,
   type Engagement,
+  type EngagementStatus,
+  type HandshakePayload,
   type ItemNote,
   type OrgSettings,
   type PublicPortalPayload,
@@ -24,42 +28,161 @@ import {
   type TemplateItem,
 } from '../schemas/outstanding';
 
+const API_CLIENT_VERSION = '2026-12-01';
+const HANDSHAKE_REFRESH_BUFFER_MS = 60_000;
+
 export class ApiError extends Error {
   status: number;
+  code?: string;
   details?: Record<string, string>;
 
-  constructor(message: string, status: number, details?: Record<string, string>) {
+  constructor(
+    message: string,
+    status: number,
+    details?: Record<string, string>,
+    code?: string
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.details = details;
+    this.code = code;
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+// Handshake tokens live strictly in JS module memory (never localStorage/sessionStorage).
+let handshakeToken: string | null = null;
+let handshakeExpiresAtMs = 0;
+let cachedHandshake: HandshakePayload | null = null;
+let inFlightHandshake: Promise<HandshakePayload> | null = null;
+const portalSessionTokens = new Map<string, string>();
+
+function makeRequestId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+async function performHandshake(force = false): Promise<HandshakePayload> {
+  if (
+    !force &&
+    handshakeToken &&
+    cachedHandshake &&
+    Date.now() < handshakeExpiresAtMs - HANDSHAKE_REFRESH_BUFFER_MS
+  ) {
+    return cachedHandshake;
+  }
+
+  if (inFlightHandshake && !force) {
+    return inFlightHandshake;
+  }
+
+  const run = (async () => {
+    const response = await fetch('/api/handshake', {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: {
+        Accept: 'application/json',
+        'X-Requested-With': 'OutstandingClient',
+        'X-Client-Version': API_CLIENT_VERSION,
+        'X-Request-Id': makeRequestId(),
+      },
+    });
+
+    if (!response.ok) {
+      throw new ApiError('Unable to establish workspace handshake with server.', response.status);
+    }
+
+    const payload = (await response.json()) as HandshakePayload;
+    handshakeToken = payload.handshake_token;
+    const parsedExpiry = new Date(payload.expires_at).getTime();
+    handshakeExpiresAtMs = Number.isNaN(parsedExpiry)
+      ? Date.now() + 15 * 60 * 1000
+      : parsedExpiry;
+    cachedHandshake = payload;
+    return payload;
+  })();
+
+  inFlightHandshake = run;
+  try {
+    return await run;
+  } finally {
+    if (inFlightHandshake === run) {
+      inFlightHandshake = null;
+    }
+  }
+}
+
+async function ensureHandshakeToken(): Promise<string> {
+  if (
+    handshakeToken &&
+    Date.now() < handshakeExpiresAtMs - HANDSHAKE_REFRESH_BUFFER_MS
+  ) {
+    return handshakeToken;
+  }
+  const payload = await performHandshake(true);
+  return payload.handshake_token;
+}
+
+async function parseErrorResponse(response: Response): Promise<ApiError> {
+  let message = 'Something went wrong. Please try again.';
+  let details: Record<string, string> | undefined;
+  let code: string | undefined;
+  try {
+    const payload = await response.json();
+    if (typeof payload?.error === 'string') {
+      message = payload.error;
+    }
+    if (typeof payload?.code === 'string') {
+      code = payload.code;
+    }
+    if (payload?.details && typeof payload.details === 'object') {
+      details = payload.details;
+    }
+  } catch {
+    // Ignore JSON parse errors for non-JSON responses
+  }
+  return new ApiError(message, response.status, details, code);
+}
+
+async function request<T>(
+  path: string,
+  init?: RequestInit,
+  canRetryHandshake = true
+): Promise<T> {
+  const isApiRoute = path.startsWith('/api/');
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Requested-With': 'OutstandingClient',
+    'X-Client-Version': API_CLIENT_VERSION,
+    'X-Request-Id': makeRequestId(),
+    ...(init?.headers as Record<string, string> | undefined),
+  };
+
+  if (isApiRoute) {
+    headers['X-Handshake-Token'] = await ensureHandshakeToken();
+  }
+
   const response = await fetch(path, {
     ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init?.headers ?? {}),
-    },
+    credentials: 'same-origin',
+    headers,
   });
 
   if (!response.ok) {
-    let message = 'Something went wrong. Please try again.';
-    let details: Record<string, string> | undefined;
-    try {
-      const payload = await response.json();
-      if (typeof payload?.error === 'string') {
-        message = payload.error;
-      }
-      if (payload?.details && typeof payload.details === 'object') {
-        details = payload.details;
-      }
-    } catch {
-      // Ignore JSON parse errors for non-JSON responses
+    const apiErr = await parseErrorResponse(response);
+    if (
+      isApiRoute &&
+      canRetryHandshake &&
+      response.status === 401 &&
+      (apiErr.code === 'HANDSHAKE_REQUIRED' || apiErr.code === 'HANDSHAKE_EXPIRED')
+    ) {
+      handshakeToken = null;
+      await performHandshake(true);
+      return request<T>(path, init, false);
     }
-    throw new ApiError(message, response.status, details);
+    throw apiErr;
   }
 
   if (response.status === 204) {
@@ -69,7 +192,71 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+async function downloadAuthenticatedFile(
+  path: string,
+  fallbackFilename: string,
+  canRetryHandshake = true
+): Promise<void> {
+  const token = await ensureHandshakeToken();
+  const response = await fetch(path, {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers: {
+      'X-Requested-With': 'OutstandingClient',
+      'X-Client-Version': API_CLIENT_VERSION,
+      'X-Request-Id': makeRequestId(),
+      'X-Handshake-Token': token,
+    },
+  });
+
+  if (!response.ok) {
+    const apiErr = await parseErrorResponse(response);
+    if (
+      canRetryHandshake &&
+      response.status === 401 &&
+      (apiErr.code === 'HANDSHAKE_REQUIRED' || apiErr.code === 'HANDSHAKE_EXPIRED')
+    ) {
+      handshakeToken = null;
+      await performHandshake(true);
+      return downloadAuthenticatedFile(path, fallbackFilename, false);
+    }
+    throw apiErr;
+  }
+
+  const blob = await response.blob();
+  const disposition = response.headers.get('Content-Disposition') ?? '';
+  const match = disposition.match(/filename="([^"]+)"/i);
+  const filename = match?.[1] || fallbackFilename;
+
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
+
+async function ensurePortalHandshakeToken(portalToken: string): Promise<string | undefined> {
+  const existing = portalSessionTokens.get(portalToken);
+  if (existing) return existing;
+  const payload = await request<PublicPortalPayload>(
+    `/public/portal/${encodeURIComponent(portalToken)}`
+  );
+  if (payload.portal_session_token) {
+    portalSessionTokens.set(portalToken, payload.portal_session_token);
+    return payload.portal_session_token;
+  }
+  return undefined;
+}
+
 export const outstandingApi = {
+  // Handshake / Bootstrap
+  handshake(force = false): Promise<HandshakePayload> {
+    return performHandshake(force);
+  },
+
   // Dashboard
   getDashboard(): Promise<DashboardSummary> {
     return request<DashboardSummary>('/api/dashboard');
@@ -92,6 +279,23 @@ export const outstandingApi = {
   createClient(input: CreateClientInput): Promise<Client> {
     return request<Client>('/api/clients', {
       method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  updateClient(
+    id: string,
+    input: Partial<{
+      name: string;
+      contact_name: string;
+      email: string;
+      phone: string;
+      status: ClientStatus;
+      reminders_paused: boolean;
+    }>
+  ): Promise<Client> {
+    return request<Client>(`/api/clients/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
       body: JSON.stringify(input),
     });
   },
@@ -129,6 +333,43 @@ export const outstandingApi = {
     return request<Engagement>(`/api/engagements/${encodeURIComponent(id)}`);
   },
 
+  updateEngagement(
+    id: string,
+    input: Partial<{
+      name: string;
+      type: string;
+      period: string;
+      status: EngagementStatus;
+    }>
+  ): Promise<Engagement> {
+    return request<Engagement>(`/api/engagements/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+
+  rotateEngagementLink(id: string): Promise<Engagement> {
+    return request<Engagement>(`/api/engagements/${encodeURIComponent(id)}/rotate-link`, {
+      method: 'POST',
+    });
+  },
+
+  addEngagementItem(
+    engagementId: string,
+    input: {
+      label: string;
+      description?: string;
+      required?: boolean;
+      accepted_types?: AcceptedFileType[];
+      due_offset_days?: number;
+    }
+  ): Promise<Engagement> {
+    return request<Engagement>(`/api/engagements/${encodeURIComponent(engagementId)}/items`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
   applyTemplateToEngagement(engagementId: string, templateId: string): Promise<Engagement> {
     return request<Engagement>(`/api/engagements/${encodeURIComponent(engagementId)}/apply-template`, {
       method: 'POST',
@@ -147,6 +388,13 @@ export const outstandingApi = {
       method: 'PATCH',
       body: JSON.stringify({ paused }),
     });
+  },
+
+  downloadEngagementExport(engagementId: string, format: 'csv' | 'json'): Promise<void> {
+    return downloadAuthenticatedFile(
+      `/api/engagements/${encodeURIComponent(engagementId)}/export?format=${encodeURIComponent(format)}`,
+      `engagement-${engagementId}.${format}`
+    );
   },
 
   // Requests / Checklist items
@@ -311,8 +559,11 @@ export const outstandingApi = {
     return request<ReportsData>('/api/reports');
   },
 
-  getExportUrl(format: 'csv' | 'json'): string {
-    return `/api/reports/org/export?format=${encodeURIComponent(format)}`;
+  downloadOrgExport(format: 'csv' | 'json'): Promise<void> {
+    return downloadAuthenticatedFile(
+      `/api/reports/org/export?format=${encodeURIComponent(format)}`,
+      `outstanding-org-report.${format}`
+    );
   },
 
   // Settings & Team
@@ -348,21 +599,70 @@ export const outstandingApi = {
   },
 
   // Public Client Portal
-  getPublicPortal(token: string): Promise<PublicPortalPayload> {
-    return request<PublicPortalPayload>(`/public/portal/${encodeURIComponent(token)}`);
+  async getPublicPortal(token: string): Promise<PublicPortalPayload> {
+    const payload = await request<PublicPortalPayload>(
+      `/public/portal/${encodeURIComponent(token)}`
+    );
+    if (payload.portal_session_token) {
+      portalSessionTokens.set(token, payload.portal_session_token);
+    }
+    return payload;
   },
 
-  publicUpload(input: PublicUploadInput): Promise<{ item: RequestItem }> {
-    return request<{ item: RequestItem }>('/public/upload', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
+  async publicUpload(
+    input: PublicUploadInput,
+    canRetryPortalHandshake = true
+  ): Promise<{ item: RequestItem }> {
+    const portalSessionToken = await ensurePortalHandshakeToken(input.token);
+    try {
+      return await request<{ item: RequestItem }>('/public/upload', {
+        method: 'POST',
+        headers: portalSessionToken
+          ? { 'X-Portal-Handshake': portalSessionToken }
+          : undefined,
+        body: JSON.stringify(input),
+      });
+    } catch (err) {
+      if (
+        canRetryPortalHandshake &&
+        err instanceof ApiError &&
+        err.status === 401 &&
+        err.code === 'PORTAL_HANDSHAKE_REQUIRED'
+      ) {
+        portalSessionTokens.delete(input.token);
+        await this.getPublicPortal(input.token);
+        return this.publicUpload(input, false);
+      }
+      throw err;
+    }
   },
 
-  requestNewPublicLink(token: string, email?: string): Promise<{ ok: boolean; message: string }> {
-    return request('/public/request-link', {
-      method: 'POST',
-      body: JSON.stringify({ token, email }),
-    });
+  async requestNewPublicLink(
+    token: string,
+    email?: string,
+    canRetryPortalHandshake = true
+  ): Promise<{ ok: boolean; message: string }> {
+    const portalSessionToken = portalSessionTokens.get(token);
+    try {
+      return await request('/public/request-link', {
+        method: 'POST',
+        headers: portalSessionToken
+          ? { 'X-Portal-Handshake': portalSessionToken }
+          : undefined,
+        body: JSON.stringify({ token, email }),
+      });
+    } catch (err) {
+      if (
+        canRetryPortalHandshake &&
+        err instanceof ApiError &&
+        err.status === 401 &&
+        err.code === 'PORTAL_HANDSHAKE_REQUIRED'
+      ) {
+        portalSessionTokens.delete(token);
+        await this.getPublicPortal(token);
+        return this.requestNewPublicLink(token, email, false);
+      }
+      throw err;
+    }
   },
 };

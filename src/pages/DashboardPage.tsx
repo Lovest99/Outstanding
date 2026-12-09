@@ -184,7 +184,7 @@ export function DashboardPage() {
             {org?.name ?? 'Alder & Reid Advisory'} · {todayFormatted}
           </p>
           <h1 className="mt-1 text-2xl sm:text-[28px] font-semibold tracking-tight text-slate-900">
-            Practice overview
+            Practice <span className="text-gradient-brand">overview</span>
           </h1>
           <p className="mt-1.5 text-base sm:text-sm text-slate-600 max-w-2xl leading-relaxed">
             {data.needs_attention.length > 0 ? (
@@ -222,10 +222,10 @@ export function DashboardPage() {
             )}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2.5 shrink-0">
           <Link
             to="/app/requests?status=uploaded"
-            className="inline-flex min-h-[44px] sm:min-h-[38px] items-center justify-center gap-2 rounded-lg border border-slate-200/90 bg-white px-4 py-2 text-base sm:text-sm font-medium text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:bg-slate-50 hover:border-slate-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+            className="inline-flex min-h-[44px] sm:min-h-[38px] items-center justify-center gap-2 rounded-lg border border-slate-200/90 bg-white px-4 py-2 text-sm font-medium text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:bg-slate-50 hover:border-slate-300 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
           >
             Review uploads
           </Link>
