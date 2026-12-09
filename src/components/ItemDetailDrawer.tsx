@@ -3,6 +3,8 @@ import {
   AlertCircle,
   Bell,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Eye,
   FileText,
@@ -47,6 +49,8 @@ function decodeBase64Preview(dataUrl?: string, mimeType?: string): string | null
 
 export interface ItemDetailDrawerProps {
   itemId: string | null;
+  itemIds?: string[];
+  onSelectItem?: (id: string) => void;
   team: TeamMember[];
   onClose: () => void;
   onItemUpdated: (updated: RequestItem) => void;
@@ -54,6 +58,8 @@ export interface ItemDetailDrawerProps {
 
 export function ItemDetailDrawer({
   itemId,
+  itemIds,
+  onSelectItem,
   team,
   onClose,
   onItemUpdated,
@@ -236,6 +242,34 @@ export function ItemDetailDrawer({
   };
 
   const due = item ? formatRelativeDue(item.due_at) : null;
+  const currentIdx = itemId && itemIds ? itemIds.indexOf(itemId) : -1;
+  const hasPrev = currentIdx > 0 && Boolean(onSelectItem);
+  const hasNext =
+    currentIdx >= 0 && Boolean(itemIds && currentIdx < itemIds.length - 1) && Boolean(onSelectItem);
+
+  useEffect(() => {
+    if (!itemId || !itemIds || !onSelectItem || currentIdx < 0) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      const isEditing =
+        tag === 'input' ||
+        tag === 'textarea' ||
+        tag === 'select' ||
+        target?.isContentEditable;
+      if (isEditing) return;
+
+      if ((e.key === '[' || (e.altKey && e.key === 'ArrowLeft')) && hasPrev) {
+        e.preventDefault();
+        onSelectItem(itemIds[currentIdx - 1]);
+      } else if ((e.key === ']' || (e.altKey && e.key === 'ArrowRight')) && hasNext) {
+        e.preventDefault();
+        onSelectItem(itemIds[currentIdx + 1]);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [itemId, itemIds, onSelectItem, currentIdx, hasPrev, hasNext]);
 
   return (
     <Drawer
@@ -244,6 +278,40 @@ export function ItemDetailDrawer({
       title={item?.label ?? 'Request details'}
       subtitle={item ? `${item.client_name} · ${item.engagement_name}` : undefined}
     >
+      {itemIds && itemIds.length > 1 && currentIdx >= 0 && onSelectItem && (
+        <div className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-slate-200/85 bg-[#F7F8FA] px-3 py-1.5 text-xs">
+          <span className="font-mono tabular-nums text-slate-600">
+            Item {currentIdx + 1} of {itemIds.length}
+          </span>
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={!hasPrev}
+              aria-label="Previous request item"
+              title="Previous item ([)"
+              onClick={() => hasPrev && onSelectItem(itemIds[currentIdx - 1])}
+              className="min-h-[32px] px-2 text-xs"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              Prev
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={!hasNext}
+              aria-label="Next request item"
+              title="Next item (])"
+              onClick={() => hasNext && onSelectItem(itemIds[currentIdx + 1])}
+              className="min-h-[32px] px-2 text-xs"
+            >
+              Next
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      )}
+
       {loading || !item ? (
         <div className="space-y-5">
           <Skeleton className="h-6 w-28" />
@@ -457,9 +525,15 @@ export function ItemDetailDrawer({
             <h3 className="text-sm font-semibold text-slate-900">Internal notes</h3>
             <form onSubmit={handleAddNote} className="space-y-2.5">
               <Textarea
-                placeholder="Add a private note for your team…"
+                placeholder="Add a private note for your team… (⌘+Enter to post)"
                 value={noteBody}
                 onChange={(e) => setNoteBody(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleAddNote(e);
+                  }
+                }}
                 error={noteError ?? undefined}
                 className="min-h-[72px]"
               />

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { cn } from './cn';
 
 export interface SegmentedOption<T extends string = string> {
@@ -22,6 +22,26 @@ export function SegmentedControl<T extends string = string>({
   ariaLabel,
   className,
 }: SegmentedControlProps<T>) {
+  const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    if (options.length <= 1) return;
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % options.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + options.length) % options.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = options.length - 1;
+
+    if (nextIdx !== null) {
+      e.preventDefault();
+      const target = options[nextIdx];
+      if (target) {
+        onChange(target.value);
+        buttonRefs.current[nextIdx]?.focus();
+      }
+    }
+  };
+
   return (
     <div
       role="group"
@@ -31,18 +51,22 @@ export function SegmentedControl<T extends string = string>({
         className
       )}
     >
-      {options.map((opt) => {
+      {options.map((opt, idx) => {
         const active = opt.value === value;
         return (
           <button
             key={opt.value}
+            ref={(el) => {
+              buttonRefs.current[idx] = el;
+            }}
             type="button"
             aria-pressed={active}
             onClick={() => onChange(opt.value)}
+            onKeyDown={(e) => handleKeyDown(e, idx)}
             className={cn(
               'inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[30px] rounded-md px-3 py-1.5 text-sm sm:text-xs font-medium whitespace-nowrap shrink-0 transition-[background-color,color,box-shadow] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]',
               active
-                ? 'bg-white text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                ? 'bg-white text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.08)] ring-1 ring-slate-200/70'
                 : 'text-slate-600 hover:text-slate-900'
             )}
           >

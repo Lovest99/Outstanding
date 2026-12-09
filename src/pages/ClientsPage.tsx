@@ -376,14 +376,25 @@ export function ClientsPage() {
                   <span>{client.engagements_count} engagements</span>
                 </div>
 
-                <Button
-                  variant="secondary"
-                  fullWidth
-                  onClick={() => setShareClient(client)}
-                >
-                  <Send className="h-4 w-4" aria-hidden="true" />
-                  Send upload link
-                </Button>
+                <div className={client.primary_upload_token ? 'grid grid-cols-2 gap-2' : ''}>
+                  {client.primary_upload_token && (
+                    <Link
+                      to={`/p/${client.primary_upload_token}`}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-3 py-2 text-sm font-medium text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:bg-slate-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+                    >
+                      <ExternalLink className="h-4 w-4 text-slate-500" aria-hidden="true" />
+                      Open portal
+                    </Link>
+                  )}
+                  <Button
+                    variant="secondary"
+                    fullWidth={!client.primary_upload_token}
+                    onClick={() => setShareClient(client)}
+                  >
+                    <Send className="h-4 w-4" aria-hidden="true" />
+                    Send link
+                  </Button>
+                </div>
               </div>
             ))}
           </div>

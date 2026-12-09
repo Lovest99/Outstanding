@@ -112,38 +112,46 @@ function KanbanCardSurface({
         </div>
       </div>
 
-      <Button
-        variant="ghost"
-        onClick={() => onItemClick?.(item)}
-        className="mt-1.5 w-full justify-start px-0 py-0 min-h-0 h-auto text-left whitespace-normal font-medium text-slate-900 hover:bg-transparent hover:text-[#1E3A5F]"
+      <div
+        onClick={() => !isOverlay && onItemClick?.(item)}
+        className={cn(!isOverlay && 'cursor-pointer group/card')}
       >
-        <span className="line-clamp-2 text-sm leading-snug">{item.label}</span>
-      </Button>
-
-      <p className="mt-1 text-xs text-slate-500 truncate">
-        {item.client_name} · {item.engagement_name}
-      </p>
-
-      {item.rejection_reason && item.status === 'rejected' && (
-        <p className="mt-2 rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs text-red-800 line-clamp-2 leading-relaxed">
-          {item.rejection_reason}
-        </p>
-      )}
-
-      <div className="mt-3 flex items-center justify-between gap-2 text-xs">
-        <span
-          className={cn(
-            'font-mono tabular-nums',
-            due.isOverdue && item.status !== 'complete' ? 'text-red-700 font-medium' : 'text-slate-500'
-          )}
-          title={formatAbsoluteDate(item.due_at)}
+        <Button
+          variant="ghost"
+          onClick={(e) => {
+            e.stopPropagation();
+            onItemClick?.(item);
+          }}
+          className="mt-1.5 w-full justify-start px-0 py-0 min-h-0 h-auto text-left whitespace-normal font-medium text-slate-900 hover:bg-transparent group-hover/card:text-[#1E3A5F]"
         >
-          {due.label}
-        </span>
-        <span className="inline-flex items-center gap-1 font-mono tabular-nums text-slate-500">
-          <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
-          {item.upload_count}
-        </span>
+          <span className="line-clamp-2 text-sm leading-snug">{item.label}</span>
+        </Button>
+
+        <p className="mt-1 text-xs text-slate-500 truncate">
+          {item.client_name} · {item.engagement_name}
+        </p>
+
+        {item.rejection_reason && item.status === 'rejected' && (
+          <p className="mt-2 rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs text-red-800 line-clamp-2 leading-relaxed">
+            {item.rejection_reason}
+          </p>
+        )}
+
+        <div className="mt-3 flex items-center justify-between gap-2 text-xs">
+          <span
+            className={cn(
+              'font-mono tabular-nums',
+              due.isOverdue && item.status !== 'complete' ? 'text-red-700 font-medium' : 'text-slate-500'
+            )}
+            title={formatAbsoluteDate(item.due_at)}
+          >
+            {due.label}
+          </span>
+          <span className="inline-flex items-center gap-1 font-mono tabular-nums text-slate-500">
+            <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
+            {item.upload_count}
+          </span>
+        </div>
       </div>
 
       {!isOverlay && onStatusChange && (

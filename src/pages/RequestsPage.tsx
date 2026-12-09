@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Eye, Paperclip } from 'lucide-react';
+import { Eye, Paperclip, Search } from 'lucide-react';
 import {
   REQUEST_STATUSES,
   type Client,
@@ -15,6 +15,7 @@ import {
   CardSkeleton,
   Checkbox,
   EmptyState,
+  Input,
   KanbanBoard,
   Modal,
   REQUEST_STATUS_META,
@@ -37,6 +38,7 @@ export function RequestsPage() {
   const [loading, setLoading] = useState(true);
 
   const [desktopView, setDesktopView] = useState<'board' | 'list'>('board');
+  const [search, setSearch] = useState('');
   const [clientFilter, setClientFilter] = useState(() => searchParams.get('client_id') ?? 'all');
   const [dueRange, setDueRange] = useState(() => searchParams.get('due_range') ?? 'all');
   const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') ?? 'all');
@@ -208,17 +210,47 @@ export function RequestsPage() {
     }
   };
 
-  const hasFilters = clientFilter !== 'all' || dueRange !== 'all' || statusFilter !== 'all';
+  const filteredItems = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter(
+      (i) =>
+        i.label.toLowerCase().includes(q) ||
+        i.client_name.toLowerCase().includes(q) ||
+        i.engagement_name.toLowerCase().includes(q) ||
+        (i.assignee_name && i.assignee_name.toLowerCase().includes(q))
+    );
+  }, [items, search]);
+
+  const hasFilters =
+    search.trim().length > 0 ||
+    clientFilter !== 'all' ||
+    dueRange !== 'all' ||
+    statusFilter !== 'all';
+
   const resetFilters = () => {
+    setSearch('');
     setClientFilter('all');
     setDueRange('all');
     setStatusFilter('all');
   };
 
-  const allSelected = items.length > 0 && items.every((i) => selectedIds.has(i.id));
+  const allSelected =
+    filteredItems.length > 0 && filteredItems.every((i) => selectedIds.has(i.id));
   const toggleSelectAll = () => {
-    if (allSelected) setSelectedIds(new Set());
-    else setSelectedIds(new Set(items.map((i) => i.id)));
+    if (allSelected) {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const item of filteredItems) next.delete(item.id);
+        return next;
+      });
+    } else {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const item of filteredItems) next.add(item.id);
+        return next;
+      });
+    }
   };
 
   return (
@@ -226,7 +258,7 @@ export function RequestsPage() {
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-slate-900">
-            Requests
+            Document <span className="text-gradient-brand">requests</span>
           </h1>
           <p className="mt-1 text-base sm:text-sm text-slate-600">
             Review uploaded client documents across every engagement. Drag cards between columns to update status.
@@ -248,7 +280,14 @@ export function RequestsPage() {
 
       {/* Filters */}
       <div className="surface-card p-4 space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+          <Input
+            label="Search"
+            placeholder="W-2, client, or assignee…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            leadingIcon={<Search className="h-4 w-4" />}
+          />
           <Select
             label="Client"
             value={clientFilter}
@@ -285,7 +324,7 @@ export function RequestsPage() {
 
         <div className="flex items-center justify-between text-xs text-slate-500 pt-0.5">
           <span className="font-mono tabular-nums">
-            Showing {items.length} {items.length === 1 ? 'request' : 'requests'}
+            Showing {filteredItems.length} {filteredItems.length === 1 ? 'request' : 'requests'}
           </span>
           {hasFilters && (
             <Button variant="ghost" size="sm" onClick={resetFilters} className="min-h-[30px] text-xs">
@@ -304,12 +343,12 @@ export function RequestsPage() {
           <CardSkeleton />
           <CardSkeleton />
         </div>
-      ) : items.length === 0 ? (
+      ) : filteredItems.length === 0 ? (
         <EmptyState
           title={hasFilters ? 'No requests match these filters' : 'No document requests yet'}
           description={
             hasFilters
-              ? 'Reset your client, due range, or status filters to see all open requests.'
+              ? 'Reset your search, client, due range, or status filters to see all open requests.'
               : 'Create an engagement and apply a checklist template to start tracking client documents.'
           }
           ctaLabel={hasFilters ? 'Reset filters' : undefined}
@@ -339,7 +378,7 @@ export function RequestsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
-                {items.map((item) => {
+                {filteredItems.map((item) => {
                   const due = formatRelativeDue(item.due_at);
                   return (
                     <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
@@ -432,7 +471,7 @@ export function RequestsPage() {
           {/* Mobile still uses KanbanBoard's sticky grouped list */}
           <div className="lg:hidden">
             <KanbanBoard
-              items={items}
+              items={filteredItems}
               selectedIds={selectedIds}
               onToggleSelect={toggleSelect}
               onStatusChange={handleStatusChange}
@@ -442,7 +481,7 @@ export function RequestsPage() {
         </>
       ) : (
         <KanbanBoard
-          items={items}
+          items={filteredItems}
           selectedIds={selectedIds}
           onToggleSelect={toggleSelect}
           onStatusChange={handleStatusChange}
@@ -464,6 +503,8 @@ export function RequestsPage() {
       {/* Per-item Drawer */}
       <ItemDetailDrawer
         itemId={drawerItemId}
+        itemIds={filteredItems.map((i) => i.id)}
+        onSelectItem={setDrawerItemId}
         team={team}
         onClose={() => setDrawerItemId(null)}
         onItemUpdated={(updated) =>

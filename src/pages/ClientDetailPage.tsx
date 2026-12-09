@@ -320,10 +320,14 @@ export function ClientDetailPage() {
         <div className="lg:col-span-7 space-y-6">
           {/* Engagements List */}
           <section className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3">
               <h2 className="text-base font-semibold text-slate-900">
                 Engagements ({engagements.length})
               </h2>
+              <Button variant="secondary" size="sm" onClick={() => setNewEngagementOpen(true)}>
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Add engagement
+              </Button>
             </div>
 
             {engagements.length === 0 ? (

@@ -57,12 +57,13 @@ export function LandingPage() {
 
   // Interactive preview micro-states so every button inside the showcase responds cleanly
   const [remindedDemo, setRemindedDemo] = useState(false);
+  const [approvedDemo, setApprovedDemo] = useState(false);
   const [portalUploadedDemo, setPortalUploadedDemo] = useState(false);
   const [retainerPaidDemo, setRetainerPaidDemo] = useState(false);
 
-  // Practice Impact Calculator state
-  const [activeClients, setActiveClients] = useState(35);
-  const [itemsPerClient, setItemsPerClient] = useState(12);
+  // Practice Impact Calculator state (string-backed so clearing digits doesn't snap mid-edit)
+  const [activeClientsInput, setActiveClientsInput] = useState('35');
+  const [itemsPerClientInput, setItemsPerClientInput] = useState('12');
 
   const handlePhraseChange = useCallback(
     (index: number) => {
@@ -79,8 +80,10 @@ export function LandingPage() {
   };
 
   const impact = useMemo(() => {
-    const safeClients = Math.max(5, Math.min(500, activeClients || 0));
-    const safeItems = Math.max(3, Math.min(60, itemsPerClient || 0));
+    const parsedClients = Number.parseInt(activeClientsInput, 10);
+    const parsedItems = Number.parseInt(itemsPerClientInput, 10);
+    const safeClients = Math.max(5, Math.min(500, Number.isFinite(parsedClients) ? parsedClients : 35));
+    const safeItems = Math.max(3, Math.min(60, Number.isFinite(parsedItems) ? parsedItems : 12));
     const followUpsEliminated = Math.round(safeClients * safeItems * 0.42);
     const hoursSavedMonthly = Math.round((followUpsEliminated * 6) / 60);
     const daysFasterClose = Math.max(1.4, Math.min(5.2, Number((1.6 + safeItems * 0.14).toFixed(1))));
@@ -89,7 +92,7 @@ export function LandingPage() {
       hoursSavedMonthly,
       daysFasterClose,
     };
-  }, [activeClients, itemsPerClient]);
+  }, [activeClientsInput, itemsPerClientInput]);
 
   return (
     <div className="min-h-screen bg-[#F7F8FA] text-slate-900 flex flex-col">
@@ -174,7 +177,7 @@ export function LandingPage() {
                     For accounting, tax, and business advisory firms
                   </p>
 
-                  <h1 className="font-display text-[36px] sm:text-[46px] lg:text-[52px] font-bold tracking-tight leading-[1.08] text-slate-900">
+                  <h1 className="font-display text-[31px] sm:text-[46px] lg:text-[52px] font-bold tracking-tight leading-[1.08] text-slate-900">
                     Collect client{' '}
                     <span className="block min-h-[1.22em]">
                       <TypedText
@@ -234,7 +237,7 @@ export function LandingPage() {
               </div>
 
               {/* Right Column: Interactive Multi-Perspective App Showcase */}
-              <div id="perspectives" className="lg:col-span-6 flex flex-col">
+              <div id="perspectives" className="lg:col-span-6 flex flex-col scroll-mt-20">
                 <div className="surface-card rounded-2xl overflow-hidden flex-1 flex flex-col bg-[#F7F8FA]">
                   {/* Browser / Perspective Header */}
                   <div className="bg-white border-b border-slate-200/85 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -311,18 +314,29 @@ export function LandingPage() {
                                 <p className="text-sm font-semibold text-slate-900 truncate">
                                   December Operating Bank Statement
                                 </p>
-                                <StatusPill status="uploaded" />
+                                <StatusPill status={approvedDemo ? 'complete' : 'uploaded'} />
                               </div>
                               <p className="mt-0.5 text-xs text-slate-500 font-mono tabular-nums">
-                                Halcyon Health Partners · Uploaded 2h ago
+                                Halcyon Health Partners · {approvedDemo ? 'Approved just now' : 'Uploaded 2h ago'}
                               </p>
                             </div>
-                            <Link
-                              to="/app/requests?status=uploaded"
-                              className="text-xs font-medium text-[#1E3A5F] hover:underline whitespace-nowrap"
+                            <Button
+                              variant={approvedDemo ? 'ghost' : 'secondary'}
+                              size="sm"
+                              onClick={() => setApprovedDemo((v) => !v)}
                             >
-                              Review
-                            </Link>
+                              {approvedDemo ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                                  Approved
+                                </>
+                              ) : (
+                                <>
+                                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Approve
+                                </>
+                              )}
+                            </Button>
                           </div>
 
                           <div className="px-4 py-3.5 flex items-center justify-between gap-3">
@@ -577,7 +591,7 @@ export function LandingPage() {
         </section>
 
         {/* Asymmetric Editorial Bento: Core Practice Capabilities */}
-        <section id="workflow" className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20 space-y-8">
+        <section id="workflow" className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20 space-y-8 scroll-mt-20">
           <div className="max-w-2xl space-y-2.5">
             <p className="text-xs font-medium text-[#B45309]">How Outstanding fits your practice</p>
             <h2 className="font-display text-2xl sm:text-[34px] font-bold tracking-tight text-slate-900">
@@ -650,7 +664,7 @@ export function LandingPage() {
             {/* 03. Recurring Retainers (5 cols) */}
             <article
               id="retainers"
-              className="lg:col-span-5 surface-card rounded-2xl p-6 sm:p-7 flex flex-col justify-between gap-6"
+              className="lg:col-span-5 surface-card rounded-2xl p-6 sm:p-7 flex flex-col justify-between gap-6 scroll-mt-20"
             >
               <div className="space-y-2">
                 <p className="font-mono text-xs text-slate-500">03. Recurring revenue</p>
@@ -717,7 +731,7 @@ export function LandingPage() {
         {/* Proof & Interactive Calculator Split */}
         <section
           id="impact"
-          className="border-y border-slate-200/85 bg-white py-14 sm:py-20"
+          className="border-y border-slate-200/85 bg-white py-14 sm:py-20 scroll-mt-20"
         >
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -736,8 +750,14 @@ export function LandingPage() {
                     type="number"
                     min={5}
                     max={500}
-                    value={activeClients}
-                    onChange={(e) => setActiveClients(Number(e.target.value))}
+                    inputMode="numeric"
+                    value={activeClientsInput}
+                    onChange={(e) => setActiveClientsInput(e.target.value)}
+                    onBlur={() => {
+                      const n = Number.parseInt(activeClientsInput, 10);
+                      const clamped = Math.max(5, Math.min(500, Number.isFinite(n) ? n : 35));
+                      setActiveClientsInput(String(clamped));
+                    }}
                     className="font-mono tabular-nums"
                   />
                   <Input
@@ -745,8 +765,14 @@ export function LandingPage() {
                     type="number"
                     min={3}
                     max={60}
-                    value={itemsPerClient}
-                    onChange={(e) => setItemsPerClient(Number(e.target.value))}
+                    inputMode="numeric"
+                    value={itemsPerClientInput}
+                    onChange={(e) => setItemsPerClientInput(e.target.value)}
+                    onBlur={() => {
+                      const n = Number.parseInt(itemsPerClientInput, 10);
+                      const clamped = Math.max(3, Math.min(60, Number.isFinite(n) ? n : 12));
+                      setItemsPerClientInput(String(clamped));
+                    }}
                     className="font-mono tabular-nums"
                   />
                 </div>

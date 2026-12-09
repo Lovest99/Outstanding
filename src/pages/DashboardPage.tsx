@@ -523,6 +523,8 @@ export function DashboardPage() {
 
       <ItemDetailDrawer
         itemId={drawerItemId}
+        itemIds={data.needs_attention.map((i) => i.id)}
+        onSelectItem={setDrawerItemId}
         team={team}
         onClose={() => setDrawerItemId(null)}
         onItemUpdated={() => void load()}

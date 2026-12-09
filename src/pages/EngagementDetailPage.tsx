@@ -507,53 +507,57 @@ export function EngagementDetailPage() {
             </div>
           </div>
 
-          <div className="no-print flex flex-wrap items-center gap-2">
-            <div className="w-36">
-              <Select
-                aria-label="Engagement status"
-                value={engagement.status}
-                onChange={(e) => void handleStatusChange(e.target.value as EngagementStatus)}
-                options={[
-                  { value: 'active', label: 'Active' },
-                  { value: 'in_review', label: 'In review' },
-                  { value: 'completed', label: 'Completed' },
-                  { value: 'paused', label: 'Paused' },
-                ]}
-                className="min-h-[36px] py-1 text-xs"
-              />
+          <div className="no-print flex flex-col lg:items-end gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="w-32">
+                <Select
+                  aria-label="Engagement status"
+                  value={engagement.status}
+                  onChange={(e) => void handleStatusChange(e.target.value as EngagementStatus)}
+                  options={[
+                    { value: 'active', label: 'Active' },
+                    { value: 'in_review', label: 'In review' },
+                    { value: 'completed', label: 'Completed' },
+                    { value: 'paused', label: 'Paused' },
+                  ]}
+                  className="min-h-[36px] py-1 text-xs"
+                />
+              </div>
+              <Button variant="secondary" size="sm" onClick={() => void handleSendEngagementReminder()}>
+                <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+                Send reminder
+              </Button>
+              <Button variant="primary" size="sm" onClick={() => setShareOpen(true)}>
+                <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                Share link
+              </Button>
             </div>
-            <Button variant="secondary" size="sm" onClick={() => setApplyModalOpen(true)}>
-              <FileStack className="h-3.5 w-3.5" aria-hidden="true" />
-              Apply template
-            </Button>
-            <Button variant="secondary" size="sm" onClick={() => void handleSendEngagementReminder()}>
-              <Bell className="h-3.5 w-3.5" aria-hidden="true" />
-              Send reminder
-            </Button>
-            <Button variant="secondary" size="sm" onClick={() => void handleTogglePauseReminders()}>
-              {engagement.reminders_paused ? (
-                <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <PauseCircle className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              {engagement.reminders_paused ? 'Resume reminders' : 'Pause reminders'}
-            </Button>
-            <Button variant="secondary" size="sm" onClick={() => void handleRotatePortalLink()}>
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              Refresh link
-            </Button>
-            <Button variant="secondary" size="sm" onClick={() => void handleExportCsv()}>
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              Export CSV
-            </Button>
-            <Button variant="secondary" size="sm" onClick={handleExportPdf}>
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              Print PDF
-            </Button>
-            <Button variant="primary" size="sm" onClick={() => setShareOpen(true)}>
-              <Send className="h-3.5 w-3.5" aria-hidden="true" />
-              Share link
-            </Button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button variant="secondary" size="sm" onClick={() => setApplyModalOpen(true)}>
+                <FileStack className="h-3.5 w-3.5" aria-hidden="true" />
+                Apply template
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => void handleTogglePauseReminders()}>
+                {engagement.reminders_paused ? (
+                  <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <PauseCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                {engagement.reminders_paused ? 'Resume reminders' : 'Pause reminders'}
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => void handleRotatePortalLink()}>
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Refresh link
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => void handleExportCsv()}>
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                CSV
+              </Button>
+              <Button variant="ghost" size="sm" onClick={handleExportPdf}>
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                PDF
+              </Button>
+            </div>
           </div>
         </div>
       </div>
@@ -753,6 +757,8 @@ export function EngagementDetailPage() {
       {/* Per-item Drawer */}
       <ItemDetailDrawer
         itemId={drawerItemId}
+        itemIds={visibleItems.map((i) => i.id)}
+        onSelectItem={setDrawerItemId}
         team={team}
         onClose={() => setDrawerItemId(null)}
         onItemUpdated={updateLocalItem}

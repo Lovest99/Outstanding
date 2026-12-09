@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from './cn';
 
 export interface TypedTextProps {
@@ -20,11 +20,20 @@ export function TypedText({
   showCaret = true,
   onPhraseChange,
 }: TypedTextProps) {
-  const safePhrases = phrases.length > 0 ? phrases : [''];
+  const phrasesKey = phrases.join('\u0000');
+  const safePhrases = useMemo(
+    () => (phrases.length > 0 ? phrases : ['']),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [phrasesKey]
+  );
+
   const [phraseIdx, setPhraseIdx] = useState(0);
-  const [charCount, setCharCount] = useState(safePhrases[0].length);
+  const [charCount, setCharCount] = useState(safePhrases[0]?.length ?? 0);
   const [isDeleting, setIsDeleting] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
+
+  const onPhraseChangeRef = useRef(onPhraseChange);
+  onPhraseChangeRef.current = onPhraseChange;
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -36,8 +45,9 @@ export function TypedText({
   }, []);
 
   useEffect(() => {
-    onPhraseChange?.(phraseIdx, safePhrases[phraseIdx] ?? '');
-  }, [phraseIdx, onPhraseChange, safePhrases]);
+    const current = safePhrases[phraseIdx] ?? '';
+    onPhraseChangeRef.current?.(phraseIdx, current);
+  }, [phraseIdx, safePhrases]);
 
   useEffect(() => {
     if (safePhrases.length <= 1) return;
@@ -52,7 +62,7 @@ export function TypedText({
     const current = safePhrases[phraseIdx] ?? '';
     let delay = typingSpeedMs;
 
-    if (!isDeleting && charCount === current.length) {
+    if (!isDeleting && charCount >= current.length) {
       delay = pauseMs;
     } else if (isDeleting && charCount === 0) {
       delay = 280;
